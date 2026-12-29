@@ -123,7 +123,18 @@ export function apply(c,p,user) {
       g.chat.push({actor,text:field(p.text,300),time:Date.now()})
       return
     }
-    if(action==='ticket'){
+    if(action==='stats'){
+      check(admin&&g.score&&!g.stats,'La partida debe estar cerrada y sin estadísticas')
+      const rounds=g.score[0]+g.score[1]
+      check(Array.isArray(p.rows)&&p.rows.length===10,'Se necesitan los diez titulares')
+      g.stats=p.rows.map(r=>{
+        const kills=number(r.kills,rounds*5)
+        return {kills,deaths:number(r.deaths,rounds),hs:number(r.hs,kills),damage:number(r.damage,rounds*500),mvp:number(r.mvp,rounds)}
+      })
+      check(g.stats.reduce((sum,r)=>sum+r.mvp,0)<=rounds,'Más MVP que rondas')
+      g.statsSource='Carga manual'
+      label='Estadísticas cargadas'
+    }else if(action==='ticket'){
       const evidence=p.evidence?field(p.evidence,500):''
       check(!evidence||/^https:\/\/[^\s]+$/.test(evidence),'Usá un enlace HTTPS')
       c.tickets.push({game:id,actor,owner:user,text:field(p.text,400),evidence,response:''})
@@ -176,6 +187,7 @@ export function apply(c,p,user) {
           }
         }
         g.source=admin?'Organización':'Ambos capitanes'
+        g.closed=Date.now()
         g.score=[a,b]
         g.winner=g.pair[a>b?0:1]
         const next=c.games[c.size/2+Math.floor(id/2)]
@@ -191,7 +203,7 @@ export function apply(c,p,user) {
 export function practice(){
   const date=new Date(Date.now()+86400000-3*3600000).toISOString().slice(0,16)
   const c=create({name:'Open Cup · Práctica',size:8,fee:25000,prize:150000,date})
-  c.side=true;c.seconds=60;c.rules='Práctica · el primer equipo elige lado. Los turnos vencidos se resuelven por sorteo.'
+  c.practice=true;c.side=true;c.seconds=60;c.rules='Práctica · el primer equipo elige lado. Los turnos vencidos se resuelven por sorteo.'
   const names=['Río Sur','Distrito Sur','Delta Five','Faro Club','Austral','Origen','Barrio Norte','Pampa']
   names.forEach((name,i)=>{
     const owner='cap'+(i+1)

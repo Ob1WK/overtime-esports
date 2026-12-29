@@ -71,3 +71,15 @@ textarea{display:block;width:100%;min-height:110px;background:#101010;border:1px
 nav{min-width:0}#account button{max-width:175px;overflow:hidden;text-overflow:ellipsis}
 
 .crest.photo{object-fit:contain;padding:0}input[type=file]{max-width:100%}
+.rankhead{padding:34px 4%;border:1px solid #452918;border-radius:9px;background:linear-gradient(90deg,#080808 10%,#05050566),url(/arena.png) center 36%/cover}.rankhead h1{margin:10px 0 25px;font-size:clamp(32px,5vw,58px)}
+.rankrow{display:grid;align-items:center;grid-template-columns:36px minmax(0,1fr) repeat(4,65px);padding:14px 8px;border-bottom:1px solid var(--line);text-align:center}
+.rankrow span:nth-child(2){text-align:left;overflow-wrap:anywhere}.rankrow img,.rankrow svg{margin-right:8px}.rankrow:last-child{border:0}a.rankrow:hover{background:#251b14}.winner{border-color:#b77a28;background:linear-gradient(115deg,#30200e,#131313)}.winner h2{margin-top:14px}.legend{margin-top:15px;font-size:13px}.statfields{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.statfields input{padding:8px 3px}.statfields label{font-size:11px}
+@media(max-width:680px){.rankrow{grid-template-columns:20px minmax(0,1fr) 26px 26px 44px 31px;padding:12px 0;font-size:12px;letter-spacing:0}.rankrow .crest{display:none}.ranks{padding:10px}.rankrow.cap{font-size:10px}}
+
+.row>.tag,.row>.crest{flex-shrink:0;white-space:nowrap}.club-list{margin-top:18px}.club-list .row{margin-block:10px 16px}
+#app>.row{margin:12px 0;flex-wrap:wrap}#app>.row h2{margin:0;min-width:0}
+@media(max-width:1250px){header .row{flex-wrap:wrap;padding-top:12px;gap:8px}nav{order:3;width:100%;gap:16px;overflow:visible;flex-wrap:wrap}nav a{padding:10px 0}}
+@media(max-width:760px){nav{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;font-size:13px;padding:3px 0 7px}nav a{text-align:center;white-space:normal;padding:7px 0}nav a.active{background:#291a12}nav a:last-child:nth-child(6){grid-column:span 2}nav:has(a:nth-child(6)):not(:has(a:nth-child(7))){grid-template-columns:repeat(3,1fr)}nav:not(:has(a:nth-child(7))) a:last-child{grid-column:auto}#account button{max-width:132px}.club-list .row{gap:9px}.club-list .row b{font-size:13px}.club-list .crest{width:42px;height:42px}.statfields{gap:3px}dialog{padding:18px}}
+
+.statfields input{appearance:textfield}.statfields input::-webkit-inner-spin-button{appearance:none}
+@media(max-width:520px){.statfields{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding-bottom:12px;border-bottom:1px solid var(--line)}.statfields label{font-size:13px}.statfields input{font-size:16px;padding:8px}.statfields+ b{color:var(--accent)}}

@@ -118,6 +118,14 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
   await post(admin,'payout',{text:'Duplicado'},400)
   assert.equal((await cup(first)).payout,undefined)
   await render(admin,'#copa/1')
+  const rows=Array.from({length:10},()=>({kills:12,deaths:15,hs:4,damage:1920,mvp:1}))
+  await post(first,'stats',{game:0,rows},400)
+  await post(admin,'stats',{game:0,rows:rows.slice(1)},400)
+  await post(admin,'stats',{game:0,rows:rows.map(x=>({...x,hs:13}))},400)
+  await post(admin,'stats',{game:0,rows})
+  await post(admin,'stats',{game:0,rows},400)
+  await render(admin,'#sala/1/0')
+  await render(admin,'#ranking/1/hall')
   const end=await cup()
   assert.equal(end.champ,pair[0])
   await post(admin,'create',{name:'Segunda copa',fee:0,prize:0,size:4,date:'2027-04-01T12:00'})
@@ -251,7 +259,7 @@ test('Al reiniciar en horario, el servidor sortea una sola vez',async t=>{
     await once(s,'listening')
     try{
       const state=await (await fetch('http://127.0.0.1:'+s.address().port+'/api')).json()
-      assert.equal(state.revision,5)
+      assert.equal(state.revision,6)
       assert.equal(state.cups[0].games.length,7)
       assert.equal(state.cups[0].version,1)
     }finally{s.close();await once(s,'close')}
@@ -284,4 +292,24 @@ test('Reglamento, horario, veto y elección de lado',()=>{
   assert.throws(()=>apply(c,{action:'ticket',game:0,text:'Test',evidence:'file:///c:'},'admin'))
   apply(c,{action:'ticket',game:0,text:'Test',evidence:'https://example.test/video'},'admin')
   assert.equal(c.tickets[0].evidence,'https://example.test/video')
+})
+
+import {readFileSync} from 'node:fs'
+test('Ranking histórico, estadísticas ponderadas y empates sin contar prácticas',()=>{
+  const ui=readFileSync(new URL('public/ui.js',import.meta.url),'utf8')
+  const teams=Array.from({length:4},(_,i)=>({club:'team'+i,ids:Array.from({length:5},(_,k)=>i+'-'+k)}))
+  const game=(a,b,w,score,kills)=>({pair:[a,b],score,winner:w,stats:kills?Array.from({length:10},()=>({kills,deaths:10,hs:5,damage:1200,mvp:1})):undefined})
+  const cup={date:'2027-01-01T20:00',teams,log:[],champ:0,games:[game(0,1,0,[13,7],10),game(2,3,2,[13,9]),game(0,2,0,[13,9],20)]}
+  const ctx={state:{cups:[cup,{...cup,practice:true},{...cup,log:[{label:'Práctica creada con pagos ficticios'}]}]}}
+  runInNewContext(ui.slice(ui.indexOf('function statKeys()')),ctx)
+  const data=ctx.archive()
+  assert.equal(data.champions.length,1)
+  assert.equal(data.club.get('team0').points,40)
+  assert.deepEqual(Array.from(ctx.ordered(data.club),x=>x.place),[1,2,3,3])
+  const p=data.player.get('0-0')
+  assert.equal(p.points,40)
+  assert.equal(p.rounds,42)
+  assert.deepEqual(Array.from(ctx.statLine(p),x=>x[1]),['1.50','57.14','33%',2])
+  assert.equal(data.player.get('3-0').coverage,0)
+  assert.equal(ctx.archive().player.get('0-0').points,40)
 })

@@ -1,4 +1,4 @@
-# Overtime Esports · versión local 0.5
+# Overtime Esports · versión local 0.6
 
 Aplicación local en español argentino. Necesitás Node.js con node:sqlite (probado con Node 26.15). No usa paquetes externos. No hace falta ejecutar npm install. No hay conexión a servicios de terceros.
 
@@ -20,6 +20,16 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 - Con otro alias, elegí la copa, Inscribir equipo y cargá cinco alias únicos. La reserva ocupa un cupo. Repetí con otra sesión por equipo.
 - En la ficha del torneo, admin registra el pago manualmente y el capitán marca Check-in. Si la inscripción es cero, solo hace falta check-in. Para liberar una reserva paga conciliá fuera de la web, revertí el registro y recién entonces da de baja. El registro no transfiere ni devuelve dinero.
 - El sorteo exige todos los cupos confirmados. Antes de recibir la primera inscripción podés editar el torneo. No hay edición de marcadores cerrados ni eliminación de copas. Usá datos ficticios.
+
+## Ranking histórico · versión 0.6
+
+- En Ranking alterná entre Jugadores, Equipos y Salón de campeones. Cada fila abre su historial. También podés entrar al historial desde Equipos. Los trofeos llevan al cuadro y cada resultado a la sala.
+- Se suman 10 puntos por victoria y 20 adicionales por campeonato tanto al equipo como a cada uno de sus cinco titulares inscriptos. Los suplentes no suman por estar en el plantel. Desempate por títulos, victorias y menos partidas. Los resultados idénticos comparten puesto.
+- El historial se recalcula desde los resultados cerrados. Solo los IDs de perfiles y equipos permanentes suman puntos. No se enlazan alias antiguos por similitud de nombre. Las copas generadas como práctica quedan fuera de todo el ranking y del salón. El salón permite mostrar campeones de otras copas sin perfiles permanentes.
+- Los perfiles muestran medallas por debut, primera victoria, cinco victorias, campeón o cinco MVP de ronda. El listado de trofeos conserva la fecha programada de la copa.
+- El administrador puede entrar desde el cuadro a una partida terminada y usar Cargar estadísticas. Ingresá los totales de los diez jugadores en el orden mostrado, con bajas, muertes, bajas por tiro a la cabeza, daño total y MVP de ronda. Revisalos antes de confirmar porque se admite una carga por partida. Los datos ingresados se muestran públicamente.
+- K/D divide bajas por muertes. ADR divide daño acumulado por rondas y HS divide bajas por tiro a la cabeza por bajas totales. Si el divisor es cero se muestra un guion. Solo se agregan partidas con datos individuales. No se estiman valores faltantes. La fuente actual es manual, sin importador de MatchZy.
+- La base de revisión con nombres y resultados ficticios no forma parte del ZIP. En una instalación nueva el ranking queda vacío hasta jugar con equipos permanentes.
 
 ## Perfiles y equipos · versión 0.4
 
