@@ -5,7 +5,7 @@ import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,randomInt} from 'node:crypto'
 import {readFileSync,mkdirSync} from 'node:fs'
-import {apply,create,check,field,practice,scheduled,advance} from './engine.mjs'
+import {apply,create,check,field,practice,scheduled,advance,series} from './engine.mjs'
 import {pathToFileURL} from 'node:url'
 
 function view(c,user){
@@ -13,13 +13,14 @@ function view(c,user){
   c.waitCount=c.queue?.length||0
   c.queue=(c.queue||[]).map((t,i)=>({name:t.name,position:i+1,mine:t.owner===user})).filter(t=>admin||t.mine)
   if(!admin){
+    delete c.coupons
     delete c.costs
     delete c.payout
     c.log=c.log.filter(e=>!e.label.startsWith('Gasto'))
   }
   c.teams.forEach(t=>{
     t.mine=t.owner===user
-    if(!admin&&!t.mine)delete t.paid
+    if(!admin&&!t.mine){delete t.paid;delete t.coupon;delete t.discount}
     delete t.owner
   })
   c.games.forEach(g=>{
@@ -38,6 +39,9 @@ function view(c,user){
 export function app(path,print=console.log){
   const db=new DatabaseSync(path)
   db.exec('CREATE TABLE IF NOT EXISTS cups(id INTEGER PRIMARY KEY, data TEXT NOT NULL)')
+  db.exec('CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, time INTEGER, action TEXT, detail TEXT)')
+  const audit=db.prepare('INSERT INTO audit(time,action,detail) VALUES(?,?,?)')
+  const history=db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 300')
   const community=directory(db)
   const add=db.prepare('INSERT INTO cups(data) VALUES(?)')
   const all=db.prepare('SELECT * FROM cups ORDER BY id DESC')
@@ -70,7 +74,7 @@ export function app(path,print=console.log){
       const session=sessions.get(key)
       const user=session?.until>Date.now()?session.user:null
       const send=o=>res.end(JSON.stringify(o))
-      if(req.method==='GET')return send({revision:6,user,...community.state(user),cups:all.all().map(row=>({id:row.id,...view(JSON.parse(row.data),user)}))})
+      if(req.method==='GET')return send({revision:7,user,audit:user==='admin'?history.all():undefined,...community.state(user),cups:all.all().map(row=>({id:row.id,...view(JSON.parse(row.data),user)}))})
       check(req.method==='POST'&&req.headers.origin==='http://'+host&&req.headers['content-type']==='application/json')
       let body=''
       req.setEncoding('utf8')
@@ -103,19 +107,39 @@ export function app(path,print=console.log){
         return send({ok:true})
       }
       check(user,'Ingresá de nuevo')
+      function record(detail=''){
+        if(user==='admin')audit.run(Date.now(),p.action,String(detail))
+      }
+      if(p.action==='series'){
+        check(user==='admin')
+        const cups=all.all().map(r=>({id:r.id,...JSON.parse(r.data)}))
+        const source=cups.find(o=>o.id===+p.id)
+        check(source&&source.version===p.version,'Actualizá la copa de origen')
+        const list=series(source,p)
+        check(!list.some(o=>cups.some(x=>x.date===o.date&&x.name.toLowerCase()===o.name.toLowerCase())),'Ya existe una fecha con ese nombre y horario')
+        db.exec('BEGIN')
+        try{
+          const ids=list.map(o=>add.run(JSON.stringify(o)).lastInsertRowid)
+          record(list[0].name+' · Copas '+ids.join(', '))
+          db.exec('COMMIT')
+          return send({ids})
+        }catch(e){db.exec('ROLLBACK');throw e}
+      }
       if(['avatar','emblem'].includes(p.action)){community.upload(user,p);return send({ok:true})}
       if(['profile','club','invite','accept','captain','bench','depart','penalty','revoke'].includes(p.action)){
-        community.change(user,p)
+        community.change(user,p);record(p.person||p.key)
         return send({ok:true})
       }
       if(p.action==='backup'){
         check(user==='admin'&&path!==':memory:')
-        return send({file:basename(snapshot(db,join(dirname(path),'copias')))})
+        const file=basename(snapshot(db,join(dirname(path),'copias')));record(file);return send({file})
       }
       if(p.action==='logout')sessions.delete(key)
       else if(p.action==='create'||p.action==='practice'){
         check(user==='admin')
-        return send({id:add.run(JSON.stringify(p.action==='practice'?practice():create(p))).lastInsertRowid})
+        const cup=p.action==='practice'?practice():create(p)
+        const id=add.run(JSON.stringify(cup)).lastInsertRowid
+        record('#'+id+' · '+cup.name);return send({id})
       } else {
         // No await between reading and saving. One local Node process owns this database.
         const row=db.prepare('SELECT data FROM cups WHERE id=?').get(+p.id)
@@ -127,6 +151,7 @@ export function app(path,print=console.log){
         if(entry)Object.assign((p.action==='join'?c.teams:c.queue).at(-1),entry)
         if(p.action!=='chat')c.version++
         db.prepare('UPDATE cups SET data=? WHERE id=?').run(JSON.stringify(c),+p.id)
+        record('#'+Number(p.id)+' · '+c.name+' · '+(p.action==='chat'?'Sala '+(+p.game+1):c.log[0]?.label||''))
       }
       send({ok:true})
     }catch(err){

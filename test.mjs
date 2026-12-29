@@ -70,7 +70,14 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
   assert.equal((await cup(admin)).games[0].chat.length,1)
   await post(first,'ticket',{game:0,text:'Ayuda'})
   assert.equal((await cup(other)).tickets.length,0)
+  await post(other,'reply',{ticket:0,text:'Fuera'},400)
+  await post(first,'reply',{ticket:0,text:'Detalles'})
+  await post(admin,'reply',{ticket:0,text:'Revisando'})
   await post(admin,'resolve',{ticket:0,text:'Listo'})
+  await post(first,'reopen',{ticket:0},400)
+  await post(admin,'reopen',{ticket:0})
+  assert.equal((await cup(first)).tickets[0].thread.length,3)
+  await post(admin,'resolve',{ticket:0,text:'Verificado'})
   const ui=await (await fetch(url+'/ui.js')).text()
   async function render(cookie,hash){
     const nodes={},document={querySelector:k=>nodes[k]??={},addEventListener(){}}
@@ -85,7 +92,7 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
     assert(!nodes['#app'].innerHTML.includes('<img onerror'))
     assert(nodes['#app'].innerHTML.length>80)
   }
-  for(const hash of ['','#avisos','#admin','#torneos','#copa/1','#cuadro/1','#jugadores/1','#jugadores/1/0/0','#sala/1/0'])await render(admin,hash)
+  for(const hash of ['','#admin/1/finance','#admin/1/support','#admin/1/calendar','#admin/1/users','#admin/1/audit','#avisos','#admin','#torneos','#copa/1','#cuadro/1','#jugadores/1','#jugadores/1/0/0','#sala/1/0'])await render(admin,hash)
   for(let game=0;game<7;game++){
     const c=await cup(),g=c.games[game]
     assert(g.pair.every(i=>Number.isInteger(i)))
@@ -171,6 +178,19 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
   await render(lead,'#perfil/2')
   await post(members[0],'depart',{person:teamMember})
   assert((await snapshot(members[0])).people.find(x=>x.id===teamMember).history[0].until)
+  const batch={id:2,version:2,name:'Serie',date:'2099-11-28T19:00',count:3,days:7}
+  await post(lead,'series',batch,400)
+  const before=(await snapshot()).cups.length
+  await post(again,'series',batch)
+  await post(again,'series',{...batch,date:'2099-11-21T19:00'},400)
+  const after=await snapshot(again)
+  assert.equal(after.cups.length,before+3)
+  assert.equal(after.cups[0].date,'2099-12-12T19:00')
+  assert.equal(after.cups[0].teams.length,0)
+  assert.equal(after.audit[0].action,'series')
+  assert.equal((await snapshot(lead)).audit,undefined)
+  await post(again,'coupon',{id:after.cups[0].id,version:0,code:'TRIAL',percent:25,limit:1})
+  assert.equal((await snapshot(lead)).cups[0].coupons,undefined)
   await close();await open()
   assert.equal((await snapshot()).clubs[0].members.length,5)
 })
@@ -259,7 +279,7 @@ test('Al reiniciar en horario, el servidor sortea una sola vez',async t=>{
     await once(s,'listening')
     try{
       const state=await (await fetch('http://127.0.0.1:'+s.address().port+'/api')).json()
-      assert.equal(state.revision,6)
+      assert.equal(state.revision,7)
       assert.equal(state.cups[0].games.length,7)
       assert.equal(state.cups[0].version,1)
     }finally{s.close();await once(s,'close')}
@@ -312,4 +332,39 @@ test('Ranking histórico, estadísticas ponderadas y empates sin contar práctic
   assert.deepEqual(Array.from(ctx.statLine(p),x=>x[1]),['1.50','57.14','33%',2])
   assert.equal(data.player.get('3-0').coverage,0)
   assert.equal(ctx.archive().player.get('0-0').points,40)
+})
+
+test('Cupones limitados, reversión de pago, cortesías y finanzas por mes',()=>{
+  const c=practice()
+  c.date='2027-01-08T19:30'
+  c.practice=false;c.log=[]
+  const run=(action,p={},user='admin')=>apply(c,{action,...p},user)
+  const promo={code:'CLUB20',limit:1,percent:20}
+  assert.throws(()=>run('coupon',promo,'cap1'))
+  run('coupon',promo)
+  assert.throws(()=>run('coupon',promo))
+  assert.throws(()=>run('redeem',promo,'cap1'))
+  run('pay',{team:0})
+  run('pay',{team:1})
+  run('redeem',{code:'club20'},'cap1')
+  assert.throws(()=>run('redeem',promo,'cap2'))
+  run('toggleCoupon',{team:0})
+  run('pay',{team:0})
+  run('coupon',{code:'FREE',limit:2,percent:100})
+  run('redeem',{code:'FREE'},'cap2')
+  assert.throws(()=>run('pay',{team:1}))
+  assert(c.teams[1].paid)
+  run('expense',{amount:4000,text:'Costo'})
+  const ui=readFileSync(new URL('public/ui.js',import.meta.url),'utf8')
+  const ctx={state:{cups:[c,{...c,practice:true},{...c,date:'2027-02-01T00:00'}]}}
+  runInNewContext(ui.slice(ui.indexOf('function report(o)'),ui.indexOf('function stamp('))+ui.slice(ui.indexOf('function due(o,t)')),ctx)
+  const totals=ctx.totals('2027-01')
+  assert.equal(totals.income,170000)
+  assert.equal(totals.discount,30000)
+  assert.equal(totals.cash,166000)
+  assert.equal(totals.net,16000)
+  assert(ctx.report(c).includes('20000;5000;"CLUB20"'))
+  c.payout={note:'Prueba'}
+  assert.equal(ctx.balance(c).cash,16000)
+  assert.equal(ctx.balance(c).net,16000)
 })

@@ -25,7 +25,42 @@ export function apply(c,p,user) {
   let label=''
   const queue=c.queue??=[]
   const costs=c.costs??=[]
-  if(action==='rules'){
+  if(action==='coupon'){
+    check(admin&&c.fee>0&&!c.games.length)
+    const code=field(p.code,20).toUpperCase(),limit=number(p.limit,c.size),percent=number(p.percent,100)
+    check(/^[A-Z0-9_-]{3,20}$/.test(code)&&limit&&percent,'Revisá código, porcentaje y cupos')
+    c.coupons??=[]
+    check(!c.coupons.some(x=>x.code===code),'Ya existe ese código')
+    c.coupons.push({code,percent,limit,active:true})
+    label='Cupón creado'
+  }else if(action==='toggleCoupon'){
+    const coupon=c.coupons?.[number(p.team)]
+    check(admin&&coupon&&!c.games.length)
+    coupon.active=!coupon.active
+    label='Estado del cupón actualizado'
+  }else if(action==='redeem'){
+    const code=field(p.code,20).toUpperCase()
+    const promo=c.coupons?.find(x=>x.code===code&&x.active)
+    check(mine&&!mine.paid&&!mine.discount&&!c.games.length&&promo&&teams.filter(t=>t.coupon===code).length<promo.limit,'Cupón no disponible')
+    mine.coupon=code
+    mine.discount=Math.round(c.fee*promo.percent/100)
+    check(mine.discount>0,'El descuento sería menor a un peso')
+    mine.paid=mine.discount===c.fee
+    label='Descuento aplicado'
+  }else if(action==='reply'||action==='reopen'){
+    const t=c.tickets[number(p.ticket)]
+    check(t&&(admin||t.owner===user))
+    check(action==='reply'?!t.response:admin&&t.response,'Estado del ticket incompatible')
+    t.thread??=[]
+    if(action==='reopen'){
+      t.thread.push({actor:'Organización',text:t.response,time:t.closed||Date.now()})
+      t.response=''
+      label='Ticket reabierto'
+    }else{
+      t.thread.push({actor:admin?'Organización':t.actor,text:field(p.text,400),time:Date.now()})
+      label='Ticket actualizado'
+    }
+  }else if(action==='rules'){
     check(admin&&!teams.length&&!c.games.length)
     check([0,30,60,90].includes(+p.seconds)&&[0,15,30,60].includes(+p.window))
     const maps=field(p.maps,200).split(',').map(x=>field(x,22))
@@ -80,7 +115,7 @@ export function apply(c,p,user) {
     const t=teams[number(p.team)]
     check(!c.games.length&&t&&(admin||t===mine))
     if(action==='pay'){
-      check(admin&&c.fee)
+      check(admin&&c.fee>(t.discount||0))
       t.paid=!t.paid
       if(!t.paid)t.ready=false
       label=(t.paid?'Pago registrado · ':'Pago revertido · ')+t.name
@@ -93,7 +128,7 @@ export function apply(c,p,user) {
       label=(t.ready?'Presente · ':'Check-in anulado · ')+t.name
     }
     if(action==='remove'){
-      check(!c.fee||!t.paid,'Primero conciliá el pago y revertí el registro')
+      check(c.fee===(t.discount||0)||!t.paid,'Primero conciliá el pago y revertí el registro')
       teams.splice(+p.team,1)
       label='Baja · '+t.name
       if(queue.length){teams.push(queue.shift());label+=' · Entra '+teams.at(-1).name}
@@ -113,6 +148,7 @@ export function apply(c,p,user) {
   } else if(action==='resolve'){
     const ticket=c.tickets[number(p.ticket)]
     check(admin&&ticket&&!ticket.response)
+    ticket.closed=Date.now()
     ticket.response=field(p.text,400)
     label='Ticket resuelto · #'+(+p.ticket+1)
   } else {
@@ -137,7 +173,7 @@ export function apply(c,p,user) {
     }else if(action==='ticket'){
       const evidence=p.evidence?field(p.evidence,500):''
       check(!evidence||/^https:\/\/[^\s]+$/.test(evidence),'Usá un enlace HTTPS')
-      c.tickets.push({game:id,actor,owner:user,text:field(p.text,400),evidence,response:''})
+      c.tickets.push({opened:Date.now(),game:id,actor,owner:user,text:field(p.text,400),evidence,response:''})
       label='Ticket abierto'
     } else {
       check(!g.score)
@@ -181,7 +217,7 @@ export function apply(c,p,user) {
           }
           if(rival[0]!==a||rival[1]!==b){
             g.disputed=true
-            c.tickets.push({game:id,actor:'Sistema',owner:'admin',text:'Marcadores distintos. Revisá las pruebas antes de cargar el resultado oficial.',response:''})
+            c.tickets.push({opened:Date.now(),game:id,actor:'Sistema',owner:'admin',text:'Marcadores distintos. Revisá las pruebas antes de cargar el resultado oficial.',response:''})
             c.log.unshift({time:Date.now(),label:'Partida '+(id+1)+' · Marcador en revisión'})
             return
           }
@@ -246,4 +282,18 @@ export function advance(c,now=Date.now()){
     changed=true
   })
   return changed
+}
+
+export function series(source,p){
+  const count=number(p.count,12),days=number(p.days,28)
+  check(count&&[7,14,28].includes(days),'Elegí de 1 a 12 fechas y una frecuencia válida')
+  const first=create({...source,date:p.date,name:p.name})
+  check(Date.parse(first.date+':00-03:00')>Date.now(),'Elegí una fecha futura')
+  return Array.from({length:count},(_,i)=>{
+    const date=new Date(Date.parse(first.date+'Z')+days*i*86400000).toISOString().slice(0,16)
+    const cup=create({...first,date})
+    for(const key of ['maps','side','seconds','window','rules'])if(source[key]!=null)cup[key]=source[key]
+    cup.auto=p.auto==='on'
+    return cup
+  })
 }

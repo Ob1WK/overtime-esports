@@ -83,3 +83,7 @@ nav{min-width:0}#account button{max-width:175px;overflow:hidden;text-overflow:el
 
 .statfields input{appearance:textfield}.statfields input::-webkit-inner-spin-button{appearance:none}
 @media(max-width:520px){.statfields{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding-bottom:12px;border-bottom:1px solid var(--line)}.statfields label{font-size:13px}.statfields input{font-size:16px;padding:8px}.statfields+ b{color:var(--accent)}}
+.office{margin:0 0 28px;border-bottom:1px solid var(--line);padding-bottom:16px}.office .btn:not(.primary){background:#141414}.months{margin:16px 0}.checkline{display:flex;align-items:center;gap:10px}.checkline input{width:auto;margin:0;accent-color:var(--accent)}#memberList>.item>div{overflow-wrap:anywhere;min-width:0}.item p{margin:6px 0 0}
+@media(max-width:600px){.office{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.office .btn{font-size:12px;text-align:center;padding:9px 2px}}
+
+.case+.case{margin-top:14px}.case{margin-bottom:14px}.case .item{gap:8px}.case .item>div{min-width:0}

@@ -35,7 +35,7 @@ async function refresh(poll=false){
   try{
     const next=await api()
     if(request!==serial)return
-    if(next.revision!==6){
+    if(next.revision!==7){
       $('#app').innerHTML=panel('Actualización disponible','Cerrá la consola anterior de Overtime y ejecutá Iniciar.cmd desde la carpeta actualizada. Después recargá esta página.')
       return
     }
@@ -68,20 +68,23 @@ function home(){
 }
 function cup(){
   const mine=c.teams.some(t=>t.mine),open=!c.games.length
-  const actions=(admin?btn('Exportar CSV','csv'):'')+(admin&&!c.teams.length?btn('Editar torneo','edit'):'')+link('Cuadro','cuadro/'+c.id)+link('Jugadores','jugadores/'+c.id)+
+  const actions=(admin?btn('Exportar CSV','csv')+btn('Repetir torneo','series')+link('Panel','admin/'+c.id):'')+(admin&&!c.teams.length?btn('Editar torneo','edit'):'')+link('Cuadro','cuadro/'+c.id)+link('Jugadores','jugadores/'+c.id)+
     (admin&&open?(c.teams.length===c.size&&c.teams.every(t=>t.ready&&t.paid)?btn('Sortear e iniciar','start','','primary'):tag('Esperando check-in · '+c.teams.filter(t=>t.ready).length+'/'+c.size)):!admin&&!mine&&open&&c.teams.length<c.size?btn('Inscribir equipo',user?'join':'access','','primary'):'')
   const list=c.teams.map((t,i)=>row('<b>'+team(i)+'</b> '+(t.mine?tag('Tu equipo'):'')+'<br><small>'+t.players.map(esc).join(' · ')+'</small>',
-    tag(t.ready?'Presente':'Sin check-in')+(admin&&!t.ready&&t.ids&&Date.now()>=Date.parse(c.date+':00-03:00')?btn('Revisar ausencia','absence',t.ids[0]):'')+((admin||t.mine)&&c.fee?tag(t.paid?'Pago registrado':'Pago pendiente'):'')+
-    (open&&(admin||t.mine)?(admin&&c.fee?btn(t.paid?'Revertir pago':'Registrar pago','pay',i):'')+(t.paid?btn(t.ready?'Anular check-in':'Check-in','ready',i):'')+(!c.fee||!t.paid?btn('Dar de baja','remove',i):''):''))).join('')
-  const amount=c.teams.filter(t=>t.paid).length*c.fee
+    tag(t.ready?'Presente':'Sin check-in')+(admin&&!t.ready&&t.ids&&Date.now()>=Date.parse(c.date+':00-03:00')?btn('Revisar ausencia','absence',t.ids[0]):'')+((admin||t.mine)&&c.fee?tag((due(c,t)===0?'Bonificado':t.paid?'Pago registrado':'Pago pendiente')+' · '+money(due(c,t)))+(t.coupon?tag(t.coupon):'')+(t.mine&&!t.paid&&!t.discount?btn('Usar cupón','redeem'):''):'')+
+    (open&&(admin||t.mine)?(admin&&due(c,t)?btn(t.paid?'Revertir pago':'Registrar pago','pay',i):'')+(t.paid?btn(t.ready?'Anular check-in':'Check-in','ready',i):'')+(!due(c,t)||!t.paid?btn('Dar de baja','remove',i):''):''))).join('')
+  const amount=balance(c).income
   return `<div class="cap">${date(c)} · ${status(c)}</div><h1>${esc(c.name)}</h1><div class="actions">${actions}</div>`+summary()+
-    competition()+enrollment()+ (admin?finance(amount):'')+
+    competition()+enrollment()+ (admin?finance(amount)+promos():'')+
     section('Equipos')+panel('Planteles · primer alias como capitán',list||'<p>Todavía no hay equipos inscriptos.</p>')+
     section('Reglas de juego')+panel('Eliminación directa · un mapa','<p>Al completar los pagos y el check-in, la organización sortea los cruces. Los capitanes vetan de a un mapa por turno. Empieza el primer equipo del cruce. Se juega el mapa restante con MR12 y prórrogas MR3.</p>'+c.maps.map(tag).join(' '))+
     tickets()+section('Actividad')+panel('Últimos movimientos',c.log.slice(0,20).map(e=>row(esc(e.label),time(e.time))).join('')||'Sin actividad')
 }
 function tickets(){
-  return c.tickets.length?section('Soporte')+c.tickets.map(t=>panel('Sala '+(t.game+1)+' · '+t.actor,'<p>'+esc(t.text)+'</p>'+(t.evidence?'<p>Evidencia · '+esc(t.evidence)+'</p>':'')+(t.response?'Respuesta · '+esc(t.response):admin?btn('Responder y cerrar','resolve',t.id):tag('Pendiente')))).join(''):''
+  const list=c.tickets.filter(t=>page!=='sala'||t.game===index)
+  return list.length?section('Soporte')+list.map(t=>'<div class="case" id="case-'+t.id+'">'+panel('Ticket #'+(t.id+1)+' · Sala '+(t.game+1)+' · '+t.actor,'<p>'+esc(t.text)+'</p>'+(t.evidence?'<p>Evidencia · '+esc(t.evidence)+'</p>':'')+
+    (t.thread||[]).map(m=>row(esc(m.actor)+' · '+esc(m.text),stamp(m.time))).join('')+
+    (t.response?row('Resolución · '+esc(t.response),admin?btn('Reabrir','reopen',t.id):tag('Resuelto')):'<div class="actions">'+btn('Agregar mensaje','reply',t.id)+(admin?btn('Responder y cerrar','resolve',t.id):tag('Pendiente'))+'</div>'))).join(''):''
 }
 function heading(){
   return link('← '+c.name,'copa/'+c.id,'cap')
@@ -145,7 +148,7 @@ function render(){
   $('#nav').innerHTML=[['inicio','Inicio'],['torneos','Torneos'],['cuadro','Cuadro'],['ranking','Ranking'],['jugadores','Jugadores'],['equipos','Equipos'],...(person()?[['perfil','Perfil']]:[]),...(user?[['avisos','Avisos · '+feed().length]]:[]),...(admin?[['admin','Administrar']]:[])].map(([url,t])=>link(t,url+'/'+c.id,page===url?'active':'')).join('')
   $('#account').innerHTML=user?btn((person()?.nick||user)+' · Salir','logout'):btn('Ingresar','access','','primary')
   const views={inicio:home,torneos:()=>section('Torneos')+cards(),copa:cup,cuadro:bracket,sala:room,jugadores:players,
-    ranking:standings,club:clubHistory,perfil:profilePage,equipos:clubsPage,invitar:clubsPage,avisos:inbox,admin:()=>admin?dashboard():home()}
+    ranking:standings,club:clubHistory,perfil:profilePage,equipos:clubsPage,invitar:clubsPage,avisos:inbox,admin:()=>admin?office():home()}
   $('#app').innerHTML=(Object.hasOwn(views,page)?views[page]:home)()
   const box=$('.chat')
   if(box)box.scrollTop=box.scrollHeight
@@ -165,6 +168,7 @@ async function submit(action,values={}){
     if(action==='chat'&&$('#chat')&&$('#chat').value===values.text)$('#chat').value=''
     modal.close()
     await refresh()
+    if(action==='series'){location.hash='admin/'+c.id+'/calendar';toast(result.ids.length+(result.ids.length===1?' fecha creada':' fechas creadas'));return}
     if(action==='create'||action==='practice')location.hash='copa/'+result.id
     if(action==='start')location.hash='cuadro/'+c.id
     if(action==='score'||action==='report'&&c.games[index]?.score)location.hash='cuadro/'+c.id
@@ -181,12 +185,19 @@ async function submit(action,values={}){
   }finally{busy=false}
 }
 $('#close').onclick=()=>modal.close()
+document.addEventListener('input',e=>{if(e.target.id==='searchPeople')$('#memberList').innerHTML=members(e.target.value)})
+
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-do]')
   if(!b)return
   const {do:a,id}=b.dataset
   payload={}
   if(['voidExpense','leaveQueue','schedule'].includes(a)&&!confirm(b.textContent+' · '+c.name+' ¿Confirmás?'))return
+  if(a==='monthly')return monthlyCSV(id)
+  if(a==='series')return popup('Repetir torneo',form(a,input('Nombre de las nuevas copas','name','text',c.name,48)+input('Primera fecha · hora argentina','date','datetime-local')+input('Cantidad de fechas (1 a 12)','count','number',4)+choice('Intervalo en días','days',[7,14,28],7)+'<label class="checkline"><input type="checkbox" name="auto"> Programar los sorteos</label><small>Se publican copas independientes con el formato, reglas, precio y premio originales. No se copian pagos, equipos ni cupones. Las nuevas fechas cuentan para las métricas.</small>','Publicar fechas'))
+  if(a==='coupon')return popup('Nuevo cupón',form(a,input('Código (3 a 20 letras o números)','code','text','',20)+input('Porcentaje de descuento','percent','number',10)+input('Cantidad de equipos','limit','number',1),'Crear cupón'))
+  if(a==='redeem')return popup('Usar cupón',form(a,input('Código de descuento','code','text','',20)+'<small>Un solo código por inscripción. El descuento se fija al aplicarlo.</small>','Aplicar descuento'))
+  if(a==='reopen')return submit(a,{ticket:id})
   if(a==='expense')return popup('Agregar gasto',form(a,input('Concepto','text','text','',64)+input('Importe en pesos','amount','number'),'Registrar gasto'))
   if(a==='payout')return popup('Confirmar entrega','<p>Registrá únicamente un premio ya entregado a '+team(c.champ)+' por '+money(c.prize)+'. No se transfiere dinero. El registro queda bloqueado.</p>'+form(a,input('Referencia interna sin datos bancarios','text','text','',64),'Ya entregué el premio'))
   if(a==='backup'&&!confirm('Se guardará una copia completa de la base, incluidos chats y tickets, en el disco del servidor. ¿Continuar?'))return
@@ -224,17 +235,18 @@ document.addEventListener('click',e=>{
     return submit(a)
   }
   if(a==='join'||a==='wait')return popup(a==='wait'?'Lista de espera':'Inscribir equipo',form(a,input('Equipo','name')+Array.from({length:5},(_,i)=>input(i?'Jugador '+(i+1):'Capitán','player'+i,'text',i?'':user,22)).join(''),a==='wait'?'Anotarme sin pagar':'Reservar lugar'))
-  if(a==='resolve'||a==='ticket'){
+  if(a==='resolve'||a==='ticket'||a==='reply'){
     payload={ticket:id}
     return popup(b.textContent,form(a,input('Mensaje','text','text','',400)+(a==='ticket'?optional('Enlace HTTPS a evidencia','evidence','',500):''),'Enviar'))
   }
-  if(['pay','remove','start','ban'].includes(a)&&!confirm(b.textContent+' · '+(a==='ban'?'Vetar mapa':a==='start'?c.name:c.teams[id].name)+' ¿Confirmás?'))return
+  if(['pay','remove','start','ban'].includes(a)&&!confirm(b.textContent+' · '+(a==='ban'?'Vetar mapa':a==='start'?c.name:c.teams[id].name+(a==='pay'?' · '+money(due(c,c.teams[id])):''))+' ¿Confirmás?'))return
   submit(a,{team:id,map:id,person:id,side:id,key:id,invitation:id})
 })
 document.addEventListener('submit',e=>{
   e.preventDefault()
   const a=e.target.dataset.action
   if(a==='avatar'||a==='emblem')return sendImage(a,e.target.elements.photo.files[0])
+  if(a==='series'&&!confirm('¿Publicar todas las fechas en esta plataforma local?'))return
   if(a==='stats'){
     if(!confirm('¿Confirmás los datos de los diez titulares? La carga queda bloqueada.'))return
     const f=new FormData(e.target)
@@ -244,7 +256,7 @@ document.addEventListener('submit',e=>{
   if(a==='score'&&!confirm('El resultado hará avanzar al ganador y quedará bloqueado. ¿Confirmás?'))return
   submit(a,{...payload,user:loginName,...Object.fromEntries(new FormData(e.target))})
 })
-window.addEventListener('hashchange',()=>{modal.close();if(state)render();window.scrollTo(0,0)})
+window.addEventListener('hashchange',()=>{modal.close();if(state)render();const target=location.hash.match(/^#sala\/\d+\/\d+\/ticket\/(\d+)$/);if(target&&$('#case-'+target[1]))$('#case-'+target[1]).scrollIntoView({block:'center'});else window.scrollTo(0,0)})
 refresh()
 setInterval(()=>{if(!document.hidden&&!busy&&!modal.open&&!document.activeElement.matches('input:not(#chat),select'))refresh(true)},4000)
 
@@ -256,7 +268,7 @@ function feed(){
     if(!o.games.length&&o.queue?.some(t=>t.mine))add('Lista de espera','Posición '+o.queue.find(t=>t.mine).position)
     if(admin&&o.champ!==null&&o.prize&&!o.payout)add('Premio pendiente de registro',money(o.prize))
     for(const t of o.tickets){
-      if(!t.response||!admin)add(t.response?'Ticket respondido':'Ticket pendiente',t.actor+' · '+(t.response||t.text),'sala/'+o.id+'/'+t.game)
+      if(!t.response||!admin)add(t.response?'Ticket respondido':'Ticket pendiente',t.actor+' · '+(t.response||t.thread?.at(-1)?.text||t.text),'sala/'+o.id+'/'+t.game+'/ticket/'+t.id)
     }
     if(!o.games.length){
       const due=o.teams.filter(t=>(admin||t.mine)&&!t.paid)
@@ -291,12 +303,12 @@ function dashboard(){
   inbox()+section('Gestionar torneos')+cards()
 }
 function report(o){
-  const rows=[['Copa','Fecha ART','Equipo','Capitán','Check-in','Pago','Ingreso ARS']]
+  const rows=[['Copa','Fecha ART','Equipo','Capitán','Check-in','Pago','Ingreso ARS','Descuento ARS','Cupón']]
   let total=0
   for(const t of o.teams){
-    const amount=t.paid?o.fee:0
+    const amount=t.paid?due(o,t):0
     total+=amount
-    rows.push([o.name,o.date,t.name,t.players[0],t.ready?'Sí':'No',!o.fee?'Gratis':t.paid?'Registrado':'Pendiente',amount])
+    rows.push([o.name,o.date,t.name,t.players[0],t.ready?'Sí':'No',!o.fee?'Gratis':t.paid?'Registrado':'Pendiente',amount,t.discount||0,t.coupon||''])
   }
   rows.push([],['Ingresos ARS','Premio previsto ARS','Saldo antes de gastos ARS'],[total,o.prize,total-o.prize],[],
     ['Partida','Equipo A','Equipo B','Mapa','Rondas A','Rondas B','Ganador','Estado'])
@@ -306,6 +318,9 @@ function report(o){
   rows.push([],['Gasto','Importe ARS','Estado'])
   for(const cost of o.costs||[])rows.push([cost.text,cost.amount,cost.void?'Anulado':'Vigente'])
   rows.push([],['Gastos vigentes','Resultado tras premio y gastos','Premio entregado','Referencia'],[expenses(o),total-o.prize-expenses(o),o.payout?o.prize:0,o.payout?.note||''])
+  return csvRows(rows)
+}
+function csvRows(rows){
   function cell(v){
     if(typeof v==='number')return String(v)
     const value=String(v).replace(/[\u0000-\u001f]/g,' ')
@@ -314,10 +329,10 @@ function report(o){
   }
   return '\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n')
 }
-function downloadReport(){
+function downloadReport(data=report(c),filename='Overtime-copa-'+c.id+'.csv'){
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([report(c)],{type:'text/csv;charset=utf-8'}))
-  a.download='Overtime-copa-'+c.id+'.csv'
+  a.href=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}))
+  a.download=filename
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
@@ -528,4 +543,86 @@ function statsForm(){
   const labels=['Bajas','Muertes','Bajas HS','Daño','MVP']
   const fields=g.pair.map((n,j)=>'<h3>'+team(n)+'</h3>'+c.teams[n].players.map((x,i)=>'<b>'+esc(x)+'</b><div class="statfields">'+statKeys().map((k,l)=>input(labels[l],k+(j*5+i),'number')).join('')+'</div>').join('')).join('')
   popup('Estadísticas',form('stats','<p>Cargá totales por jugador, no porcentajes. Usá solo datos comprobados.</p>'+fields,'Guardar datos'))
+}
+
+function due(o,t){return o.fee-(t.discount||0)}
+function balance(o){
+  const income=o.teams.reduce((s,t)=>s+(t.paid?due(o,t):0),0)
+  const discount=o.teams.reduce((s,t)=>s+(t.discount||0),0)
+  const pending=o.teams.reduce((s,t)=>s+(!t.paid?due(o,t):0),0)
+  const cost=expenses(o),paid=o.payout?o.prize:0
+  return {income,discount,pending,cost,paid,reserved:o.prize-paid,cash:income-paid-cost,net:income-o.prize-cost}
+}
+function promos(){
+  if(!c.fee||c.games.length)return ''
+  return panel('Cupones',btn('Nuevo cupón','coupon')+(c.coupons||[]).map((x,i)=>row('<b>'+esc(x.code)+'</b> · '+x.percent+'% · '+c.teams.filter(t=>t.coupon===x.code).length+'/'+x.limit+' usados',btn(x.active?'Desactivar':'Activar','toggleCoupon',i))).join('')+'<p>El capitán aplica el código después de reservar y antes de pagar. Desactivar conserva los descuentos otorgados.</p>')
+}
+function isPractice(o){return o.practice||o.log.some(x=>x.label==='Práctica creada con pagos ficticios')}
+function totals(month){
+  const real=state.cups.filter(o=>!isPractice(o)),list=real.filter(o=>o.date.startsWith(month))
+  const ids=new Set(),past=new Set()
+  for(const o of real)for(const t of o.teams){
+    if(!t.club)continue
+    if(o.date.startsWith(month))ids.add(t.club)
+    if(o.date.slice(0,7)<month)past.add(t.club)
+  }
+  const result={list,clubs:ids.size,returning:[...ids].filter(id=>past.has(id)).length,entries:0,capacity:0,games:0}
+  for(const k of Object.keys(balance({fee:0,prize:0,teams:[]})))result[k]=0
+  for(const o of list){
+    for(const [k,v] of Object.entries(balance(o)))result[k]+=v
+    result.entries+=o.teams.length
+    result.capacity+=o.size
+    result.games+=o.games.filter(g=>g.score).length
+  }
+  return result
+}
+function monthlyCSV(month){
+  const a=totals(month)
+  const values=x=>[x.income,x.discount,x.pending,x.cost,x.paid,x.reserved,x.cash,x.net]
+  const rows=[['Copa','Fecha ART','Inscripciones','Cobrado','Bonificado','Por cobrar','Gastos','Premios entregados','Premios pendientes','Saldo actual','Tras premios']]
+  for(const o of a.list)rows.push([o.name,o.date,o.teams.length,...values(balance(o))])
+  rows.push(['Total',month,a.entries,...values(a)])
+  downloadReport(csvRows(rows),'Overtime-'+month+'.csv')
+}
+function monthPage(){
+  const months=[...new Set([new Date(Date.now()-10800000).toISOString().slice(0,7),...state.cups.filter(o=>!isPractice(o)).map(o=>o.date.slice(0,7))])].sort().reverse()
+  const m=months.find(x=>x===location.hash.split('/')[3])||months.find(x=>totals(x).entries)||months[0]
+  const a=totals(m),prev=new Date(m+'-01T00:00Z')
+  prev.setUTCMonth(prev.getUTCMonth()-1)
+  const prior=prev.toISOString().slice(0,7),b=totals(prior)
+  const labels=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
+  const label=x=>labels[Number(x.slice(5))-1]+' '+x.slice(0,4)
+  return '<div class="spread"><h2>'+label(m)+'</h2>'+btn('Descargar CSV','monthly',m,'primary')+'</div><div class="actions months">'+months.map(x=>link(label(x),'admin/'+c.id+'/finance/'+x,'btn '+(x===m?'primary':''))).join('')+'</div>'+
+    '<p>Agrupado por fecha del torneo en Argentina. Excluye prácticas. Los importes reflejan los registros actuales de esas copas, aunque se hayan cobrado otro mes.</p>'+
+    metrics([['Cobrado',money(a.income)],['Gastos',money(a.cost)],['Premios entregados',money(a.paid)],['Saldo actual',money(a.cash)]])+
+    panel('Resultado estimado',row('Saldo tras entregar todos los premios','<strong>'+money(a.net)+'</strong>')+row('Premios por entregar',money(a.reserved))+row('Descuentos otorgados',money(a.discount))+row('Inscripciones por cobrar',money(a.pending))+'<small>El saldo estimado descuenta todos los premios y gastos. No suma cobros pendientes.</small>')+
+    section('Participación')+metrics([['Equipos inscriptos',a.entries+' / '+a.capacity],['Clubes únicos',a.clubs],['Clubes que volvieron',a.returning],['Partidas cerradas',a.games]])+
+    panel('Comparación con '+label(prior),b.list.length?[['Inscripciones',a.entries,b.entries],['Clubes únicos',a.clubs,b.clubs],['Cobrado',a.income,b.income]].map(([k,v,w])=>row(k,(k==='Cobrado'?money(w)+' → '+money(v):w+' → '+v)+' · '+(w?((v-w)*100/w).toFixed(1)+'%':'sin base'))).join(''):'Sin torneos del mes anterior para comparar.')+
+    '<p>Los clubes únicos y recurrentes se cuentan por identidad permanente. Las inscripciones incluyen alias.</p>'+
+    panel('Detalle por torneo',a.list.map(o=>row(esc(o.name)+' · '+date(o),money(balance(o).net)+' '+link('Gestionar','copa/'+o.id))).join('')||'Todavía no hay torneos.')
+}
+function office(){
+  const key=location.hash.split('/')[2]||'home'
+  const tabs=[['home','Resumen'],['finance','Finanzas'],['calendar','Calendario'],['users','Comunidad'],['support','Soporte'],['audit','Registro']]
+  const top='<div class="actions office">'+tabs.map(([id,title])=>link(title,'admin/'+c.id+'/'+id,'btn '+(key===id?'primary':''))).join('')+'</div>'
+  const cups=state.cups
+  if(key==='finance')return top+monthPage()
+  if(key==='calendar')return top+section('Calendario')+'<p>Entrá a una copa y elegí Repetir torneo para generar nuevas fechas.</p>'+panel('Hora argentina',cups.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(o=>row('<b>'+esc(isPractice(o)?o.name.replace(/ · Práctica$/,''):o.name)+'</b> '+(isPractice(o)?tag('Práctica'):'')+'<br>'+date(o),tag(status(o))+link('Gestionar','copa/'+o.id))).join(''))
+  if(key==='users'){
+    return top+section('Comunidad')+'<input id="searchPeople" placeholder="Buscar por alias, correo o equipo" aria-label="Buscar miembros">'+
+      metrics([['Perfiles',state.people.length],['Equipos',state.clubs.length],['Planteles completos',state.clubs.filter(t=>t.members.length-t.bench.length===5).length],['Suspendidos',new Set(state.penalties.filter(x=>!x.revoked&&x.until>Date.now()).map(x=>x.id)).size]])+
+      '<div id="memberList">'+members('')+'</div>'
+  }
+  if(key==='support'){
+    const all=cups.flatMap(o=>o.tickets.map(t=>({o,t})))
+    return top+section('Soporte')+[false,true].map(done=>panel(done?'Resueltos':'Abiertos',all.filter(x=>!!x.t.response===done).map(({o,t})=>row('<b>'+esc(o.name)+' · #'+(t.id+1)+' · '+esc(t.actor)+'</b><p>'+esc(t.text)+'</p>',link('Ver ticket','sala/'+o.id+'/'+t.game+'/ticket/'+t.id))).join('')||'Sin tickets')).join('')
+  }
+  if(key==='audit'){
+    const labels={stats:'Estadísticas',pay:'Pago',chat:'Mensaje',ready:'Check-in',remove:'Baja',series:'Serie',create:'Alta de torneo',practice:'Práctica',start:'Sorteo',penalty:'Sanción',revoke:'Revocación',backup:'Copia',rules:'Reglamento',reply:'Respuesta',reopen:'Reapertura',coupon:'Cupón',toggleCoupon:'Cambio de cupón',score:'Resultado',resolve:'Resolución',expense:'Gasto',voidExpense:'Anulación',payout:'Premio',edit:'Edición',pause:'Pausa',ban:'Veto',side:'Lado',schedule:'Programación',ticket:'Ticket',leaveQueue:'Lista de espera'}
+    return top+section('Registro administrativo')+panel('Últimas 300 acciones de gestión',(state.audit||[]).map(x=>row('<b>'+esc(labels[x.action]||x.action)+'</b><br>'+esc(person(x.detail)?.nick||x.detail),stamp(x.time))).join('')||'Todavía no hay acciones registradas.')
+  }
+  return top+dashboard()
+}
+function members(query){
+  return state.people.map(x=>({x,t:squad(x.id)})).filter(({x,t})=>[x.nick,x.email,t?.name,t?.tag].join(' ').toLowerCase().includes(query.toLowerCase().trim())).map(({x,t})=>row('<b>'+esc(x.nick)+'</b> · '+esc(x.email)+'<br>'+esc(t?.name||'Sin equipo'),(state.penalties.some(p=>p.id===x.id&&!p.revoked&&p.until>Date.now())?tag('Suspendido'):'')+(t?link('Equipo','club/'+c.id+'/'+t.id):'')+link('Perfil y sanciones','perfil/'+c.id+'/'+x.id))).join('')||'Sin coincidencias.'
 }

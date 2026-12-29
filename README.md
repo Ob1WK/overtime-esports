@@ -1,4 +1,4 @@
-# Overtime Esports · versión local 0.6
+# Overtime Esports · versión local 0.7
 
 Aplicación local en español argentino. Necesitás Node.js con node:sqlite (probado con Node 26.15). No usa paquetes externos. No hace falta ejecutar npm install. No hay conexión a servicios de terceros.
 
@@ -20,6 +20,17 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 - Con otro alias, elegí la copa, Inscribir equipo y cargá cinco alias únicos. La reserva ocupa un cupo. Repetí con otra sesión por equipo.
 - En la ficha del torneo, admin registra el pago manualmente y el capitán marca Check-in. Si la inscripción es cero, solo hace falta check-in. Para liberar una reserva paga conciliá fuera de la web, revertí el registro y recién entonces da de baja. El registro no transfiere ni devuelve dinero.
 - El sorteo exige todos los cupos confirmados. Antes de recibir la primera inscripción podés editar el torneo. No hay edición de marcadores cerrados ni eliminación de copas. Usá datos ficticios.
+
+## Administrar el emprendimiento · versión 0.7
+
+- Ingresá con admin. El Resumen muestra la actividad operativa, incluidas prácticas. Las pestañas de gestión aparecen arriba.
+- Finanzas agrupa por el mes de cada torneo en hora argentina. No es un extracto bancario por fecha de transferencia. Se excluyen las copas de práctica. El saldo actual resta de lo cobrado los gastos vigentes y premios ya entregados. El saldo estimado resta además todos los premios pendientes, incluso de copas sin inscripciones. No suma importes por cobrar ni vuelve a restar descuentos. Elegí el mes y descargá un CSV separado por punto y coma.
+- Participación compara con el mes calendario anterior. Cuenta inscripciones por copa, clubes permanentes únicos, clubes que volvieron tras participar en un mes anterior y partidas cerradas. Si no hay base comparable no calcula un porcentaje.
+- Calendario → Gestionar → Repetir torneo genera de 1 a 12 copas independientes cada 7, 14 o 28 días. Indicá la primera fecha futura y elegí si querés programar los sorteos. Se copian reglas, precio y premio, sin planteles, pagos ni cupones. Incluso desde una práctica genera copas que cuentan para finanzas. No se repiten indefinidamente. Si existe un torneo con igual nombre y horario se rechaza el lote completo.
+- En la ficha de una copa paga sin iniciar elegí Nuevo cupón. Ingresá un código de 3 a 20 caracteres, del 1 al 100 por ciento y el máximo de equipos. El capitán reserva, elige Usar cupón y recién después paga el saldo por fuera de Overtime. El descuento se redondea a pesos y no se acumula. Un 100 % habilita el check-in sin pago. Al desactivar un cupón se conservan los usos anteriores. Al retirar la inscripción se libera el uso. No se procesan cobros ni devoluciones.
+- Comunidad permite buscar por correo, alias, equipo o sigla, abrir perfiles, revisar equipos y administrar sanciones. Soporte reúne los tickets de salas. Podés agregar mensajes, resolver y reabrir conservando la conversación. Las respuestas de soporte son privadas entre organización y autor del ticket.
+- Registro muestra hasta 300 acciones administrativas recientes desde esta versión. Se guarda en la tabla audit de SQLite. No es un registro inmutable ni incluye lecturas, descargas locales o acciones previas a la actualización.
+- Para actualizar, cerrá el servidor anterior, guardá una copia de data y usá la carpeta actualizada con su base local. Al abrir Iniciar.cmd se crea la tabla nueva. El ZIP no contiene datos de revisión ni credenciales.
 
 ## Ranking histórico · versión 0.6
 
