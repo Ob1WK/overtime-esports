@@ -1,0 +1,40 @@
+# Overtime Esports · versión local 0.1
+
+Aplicación local en español argentino. Necesitás Node.js con node:sqlite (probado con Node 26.15). No usa paquetes externos. No hace falta ejecutar npm install. No hay conexión a servicios de terceros.
+
+## Probar en Windows
+
+1. Extraé todo el ZIP. Abrí Iniciar.cmd o ejecutá `node server.mjs` desde la carpeta del proyecto.
+2. Dejá la consola abierta. Abrí http://127.0.0.1:4317 en el navegador. Abrir index.html directamente no funciona.
+3. Tocá Ingresar, escribí **admin** y solicitá un código. Buscá los seis dígitos en la consola, ingresalos y pulsá Entrar. El código dura cinco minutos y sirve una vez.
+4. En Administrar elegí **Cargar copa de práctica**. Se crea una copa independiente con ocho equipos ya confirmados. La primera Open Cup vacía es un ejemplo con fecha fija.
+5. Tocá Sortear e iniciar. Abrí una partida. Podés vetar como organización o abrir una ventana privada e ingresar como cap1 (Río Sur), cap2 (Distrito Sur) y así hasta cap8, en el orden de inscripción. Buscá el cruce de tu equipo. El primer equipo veta primero.
+6. Probá el chat desde ambas ventanas, enviá un ticket como capitán y respondelo como admin. La pantalla consulta cambios cada cuatro segundos cuando está visible y no estás editando. El chat es de los dos capitanes y la organización.
+7. Vetá seis mapas. Como admin, cargá el marcador en el orden de equipos mostrado, por ejemplo 13 y 8. Se bloquea el resultado y el ganador avanza. Los tickets pendientes del partido bloquean la carga. Completá cuatro cuartos, dos semifinales y la final.
+8. Consultá Jugadores para abrir perfiles por plantel y ver victorias y derrotas. Los datos son por torneo. No se atribuyen bajas ni estadísticas individuales sin fuente.
+9. Para cerrar, usá Ctrl+C en la consola. Al volver a abrir, los torneos siguen ahí. Pedí un código nuevo con el mismo alias para recuperar el rol local.
+
+## Crear una copa desde cero
+
+- Con admin, entrá en Administrar y elegí Crear torneo. Indicá fecha argentina, 4 u 8 equipos, inscripción y premio en pesos enteros. Se publica en el sitio local al guardar. La fecha es informativa y el sorteo se inicia manualmente.
+- Con otro alias, elegí la copa, Inscribir equipo y cargá cinco alias únicos. La reserva ocupa un cupo. Repetí con otra sesión por equipo.
+- En la ficha del torneo, admin registra el pago manualmente y el capitán marca Check-in. Si la inscripción es cero, solo hace falta check-in. Para liberar una reserva paga conciliá fuera de la web, revertí el registro y recién entonces da de baja. El registro no transfiere ni devuelve dinero.
+- El sorteo exige todos los cupos confirmados. No hay edición de marcadores cerrados ni eliminación de copas. Usá datos ficticios.
+
+## Alcance técnico
+
+- server.mjs sirve archivos y API HTTP de mismo origen, solo en 127.0.0.1. GET /api devuelve el estado filtrado por sesión. POST /api ejecuta acciones validadas en el servidor. Sesiones en memoria de 12 horas.
+- engine.mjs contiene las reglas, el armado del cuadro y la propagación de ganadores. La versión por copa protege frente a modificaciones obsoletas. Un único proceso es dueño de las escrituras.
+- SQLite guarda cada torneo como un documento JSON en la tabla cups de data/overtime.sqlite, incluidos planteles, importes, conversaciones, tickets y resultados. No está cifrado. La copia de seguridad se hace con el servidor apagado. El ZIP y Git excluyen data. Para trasladar datos de prueba copiá data por separado únicamente si lo necesitás.
+- public contiene HTML, CSS, JavaScript, el fondo y tres SVG de la identidad aportada con encuadres ajustados. No se incluye el archivo de fuente Haverbrooke. Mantené el repositorio privado hasta revisar los derechos de publicación.
+- Ejecutá `node --test test.mjs` para probar el servidor con una base temporal, permisos, cuadro, resultados, reinicio y renderizado básico con DOM simulado. No sustituye una revisión visual en navegador.
+
+## Antes de abrir al público
+
+Esto es un entorno de desarrollo. Cualquier persona que vea la consola puede entrar como admin o reclamar un alias. No uses datos reales ni abras puertos, túneles o acceso externo. No hay recuperación de identidad ni registro de cobros bancarios.
+
+1. Preparar repositorio privado y verificar en casa con Node. Para continuar con Codex, abrir la carpeta y pedirle que lea este README y ejecute la prueba.
+2. Separar almacenamiento y autenticación para desplegar la web en Cloudflare Workers y D1. Migrar a tablas relacionales, permisos por usuario, correo verificado, MFA de administración, límites de abuso y copias de seguridad. El servidor Node local no se despliega directamente como Worker.
+3. Agregar invitaciones, cuentas individuales, verificación de SteamID dentro de CS2 sin login web de Steam, estadísticas verificadas y notificaciones persistentes. Hacer configurable el conjunto de mapas y definir tiempos, ausencias y revisión de resultados.
+4. Probar en casa el agente para ServerARG, MatchZy, RCON y demos. Verificar compatibilidad y permisos del proveedor. No se instaló ningún agente. No se depende de Discord ni Ollama.
+5. Probar todo con una copa gratuita. Antes de cobrar, resolver condiciones del torneo, autorizaciones, pagos, reembolsos y conciliación. No publicar el acceso local por código de consola.

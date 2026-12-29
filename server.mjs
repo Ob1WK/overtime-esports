@@ -1,0 +1,103 @@
+import http from 'node:http'
+import {DatabaseSync} from 'node:sqlite'
+import {randomBytes,randomInt} from 'node:crypto'
+import {readFileSync,mkdirSync} from 'node:fs'
+import {apply,create,check,field,practice} from './engine.mjs'
+import {pathToFileURL} from 'node:url'
+
+function view(c,user){
+  const admin=user==='admin'
+  c.teams.forEach(t=>{
+    t.mine=t.owner===user
+    if(!admin&&!t.mine)delete t.paid
+    delete t.owner
+  })
+  c.games.forEach(g=>{
+    if(!admin&&!g.pair.some(i=>c.teams[i]?.mine))delete g.chat
+  })
+  c.tickets=c.tickets.map((t,id)=>({...t,id})).filter(t=>admin||t.owner===user)
+  c.tickets.forEach(t=>delete t.owner)
+  if(!admin)c.log=c.log.filter(e=>!/^Pago|Ticket/.test(e.label))
+  return c
+}
+export function app(path,print=console.log){
+  const db=new DatabaseSync(path)
+  db.exec('CREATE TABLE IF NOT EXISTS cups(id INTEGER PRIMARY KEY, data TEXT NOT NULL)')
+  const add=db.prepare('INSERT INTO cups(data) VALUES(?)')
+  const all=db.prepare('SELECT * FROM cups ORDER BY id DESC')
+  if(!all.get())add.run(JSON.stringify(create({name:'Open Cup',size:8,fee:25000,prize:150000,date:'2027-01-16T17:00'})))
+  const sessions=new Map(), codes=new Map()
+  const files={'/':'index.html','/ui.js':'ui.js','/style.css':'style.css','/arena.png':'arena.png','/word.svg':'word.svg','/icon.svg':'icon.svg','/cup.svg':'cup.svg'}
+  const mime={html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml'}
+  const server=http.createServer(async(req,res)=>{
+    res.setHeader('Cache-Control','no-store')
+    res.setHeader('X-Content-Type-Options','nosniff')
+    res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    const host='127.0.0.1:'+server.address().port
+    try{
+      check(req.headers.host===host)
+      if(req.method==='GET'&&Object.hasOwn(files,req.url)){
+        const file=files[req.url]
+        res.setHeader('Content-Type',mime[file.split('.').pop()])
+        return res.end(readFileSync(new URL('./public/'+file,import.meta.url)))
+      }
+      res.setHeader('Content-Type','application/json')
+      check(req.url==='/api')
+      const key=req.headers.cookie?.match(/(?:^|; )ot=([a-f0-9]+)/)?.[1]
+      const session=sessions.get(key)
+      const user=session?.until>Date.now()?session.user:null
+      const send=o=>res.end(JSON.stringify(o))
+      if(req.method==='GET')return send({user,cups:all.all().map(row=>({id:row.id,...view(JSON.parse(row.data),user)}))})
+      check(req.method==='POST'&&req.headers.origin==='http://'+host&&req.headers['content-type']==='application/json')
+      let body=''
+      req.setEncoding('utf8')
+      for await(const part of req){body+=part;check(body.length<10000)}
+      const p=JSON.parse(body)
+      if(p.action==='code'||p.action==='login'){
+        const name=field(p.user).toLowerCase()
+        check(/^[a-z0-9_-]{3,24}$/.test(name),'Usá de 3 a 24 letras simples, números, - o _')
+        const prev=codes.get(name)
+        if(p.action==='code'){
+          check(!prev||prev.until<Date.now()+290000,'Esperá 10 segundos para pedir otro código')
+          const code=String(randomInt(100000,1000000))
+          codes.set(name,{code,until:Date.now()+300000,tries:5})
+          print('Acceso local · '+name+' · '+code)
+          return send({ok:true})
+        }
+        check(prev&&prev.until>Date.now()&&prev.tries-->0&&prev.code===p.code,'Código inválido o vencido')
+        codes.delete(name)
+        const token=randomBytes(32).toString('hex')
+        sessions.delete(key)
+        sessions.set(token,{user:name,until:Date.now()+43200000})
+        res.setHeader('Set-Cookie','ot='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200')
+        return send({ok:true})
+      }
+      check(user,'Ingresá de nuevo')
+      if(p.action==='logout')sessions.delete(key)
+      else if(p.action==='create'||p.action==='practice'){
+        check(user==='admin')
+        return send({id:add.run(JSON.stringify(p.action==='practice'?practice():create(p))).lastInsertRowid})
+      } else {
+        // No await between reading and saving. One local Node process owns this database.
+        const row=db.prepare('SELECT data FROM cups WHERE id=?').get(+p.id)
+        check(row,'Torneo inexistente')
+        const c=JSON.parse(row.data)
+        check(p.version===c.version,'La copa cambió. Revisá el estado y volvé a intentar.')
+        apply(c,p,user)
+        c.version++
+        db.prepare('UPDATE cups SET data=? WHERE id=?').run(JSON.stringify(c),+p.id)
+      }
+      send({ok:true})
+    }catch(err){
+      res.statusCode=400
+      res.end(JSON.stringify({error:err.constructor===Error&&!err.code?err.message:'Solicitud inválida'}))
+    }
+  })
+  server.on('close',()=>db.close())
+  return server
+}
+if(import.meta.url===pathToFileURL(process.argv[1]).href){
+  mkdirSync('data',{recursive:true})
+  app('data/overtime.sqlite').listen(4317,'127.0.0.1',()=>console.log('Overtime • http://127.0.0.1:4317 • Dejá abierta esta ventana para ver los códigos de acceso.'))
+}
+

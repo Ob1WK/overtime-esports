@@ -1,0 +1,43 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--accent:#ff641a;--line:#2c2c2c;--muted:#b4b4b4}
+body{margin:0;background:#080808;color:#fafafa;font:15px/1.5 "Segoe UI",Arial,sans-serif}
+.wrap{width:min(1200px,93%);margin:auto}
+.row,nav,.brand,.actions,.spread{display:flex;align-items:center;gap:16px}
+.spread{justify-content:space-between;flex-wrap:wrap}.actions{gap:9px;flex-wrap:wrap}
+header{background:#0e0e0e;border-bottom:1px solid var(--line);margin-bottom:28px}
+header .row{min-height:78px;justify-content:space-between}
+.brand{gap:8px}.brand img{width:44px}.brand img+img{width:130px}
+nav{gap:26px;overflow:auto}nav a{padding:25px 0;border-bottom:2px solid transparent;color:#aaa;font-weight:600;white-space:nowrap}
+a{color:inherit;text-decoration:none}
+nav .active,nav a:hover{color:white;border-color:var(--accent)}
+button,.btn,input,select{font:inherit;border:1px solid #393939;background:#202020;color:white;border-radius:5px;padding:10px 15px}
+button,.btn{cursor:pointer;font-weight:650;font-size:14px;display:inline-block}
+button:hover,.btn:hover,.card:hover{border-color:var(--accent)}
+.primary{background:var(--accent);border-color:var(--accent);color:#110700;font-weight:750}
+.primary:hover{background:#ff803e}
+.hero{background:linear-gradient(90deg,#000 0%,#0009 34%,transparent 78%),url(/arena.png) center 38%/cover;border:1px solid #482816;border-radius:9px;padding:46px 5%;position:relative}
+.hero img{width:min(345px,65%);display:block;margin:28px 0}
+.hero .actions{margin-top:24px}.hero .btn,.hero button{padding:13px 23px}
+.cap,footer,time{font:700 12px/1.6 Consolas,monospace;letter-spacing:1.3px;text-transform:uppercase;color:var(--accent)}
+h1,h2,h3,p{margin:0 0 12px;overflow-wrap:anywhere}h1,h2{line-height:1.12;letter-spacing:-.04em}h1{font-size:clamp(32px,5vw,64px)}h2{font-size:29px}h3{font-size:20px}
+h2.section{margin:32px 0 16px}
+small,p,footer,time{color:var(--muted)}small{font-size:13px}strong{color:var(--accent)}
+.grid,.metrics,.columns{display:grid;gap:15px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.metrics{grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:18px 0}
+.metrics div{padding:18px;background:#121212}.metrics b{display:block;font-size:23px}
+.columns{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+.panel,.card{display:block;padding:21px;border:1px solid var(--line);background:#131313;border-radius:8px;min-width:0;overflow-wrap:anywhere}
+.card{background:linear-gradient(120deg,#1d1d1d,#101010);border-top:2px solid #ff641a}
+.card h3{margin:16px 0}.card .spread{margin-top:18px}
+.item{border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}.item:last-child{padding-bottom:0}
+.tag{background:#391c0e;color:#ff914e;padding:4px 9px;font-size:12px;border-radius:4px;font-weight:700}
+#account{white-space:nowrap}footer.wrap{padding:34px 0;border-top:1px solid var(--line);margin-top:55px}
+dialog{background:#121212;border:1px solid #444;border-radius:10px;width:min(460px,94%);padding:29px}
+dialog::backdrop{background:#000b}#close{float:right;padding:3px 10px;font-size:20px}
+form{display:grid;gap:12px}input,select{min-width:0;width:100%;background:#090909}label{font-size:14px;color:#ccc}label input,label select{display:block;margin-top:5px}
+form.row input{flex:1}#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:white;color:black;padding:13px 20px;border-radius:6px;z-index:10}
+.bracket{display:flex;gap:18px;overflow:auto;padding:15px 0}.round{flex:1;min-width:235px;display:flex;flex-direction:column;justify-content:space-around;gap:14px}.game{margin-top:6px;padding:14px}.game .spread{margin-top:8px}
+.chat{max-height:330px;overflow:auto;margin-bottom:14px}.chat p{white-space:pre-wrap}
+.maps button{flex:1;min-width:105px;padding:16px}.error{color:#ff946a}
+@media(max-width:900px){header .row{flex-wrap:wrap;padding-top:14px;gap:6px}nav{order:3;width:100%;gap:20px}nav a{padding:12px 0}.columns{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){.hero{padding:26px 18px;background-position:60% center}.hero img{width:70%}.brand img+img{width:100px}.brand img{width:32px}.metrics div{padding:12px}.metrics b{font-size:18px}.panel{padding:15px}#account button{max-width:155px;overflow:hidden;text-overflow:ellipsis}.hero .btn,.hero button{padding:10px}.spread{gap:8px}}
