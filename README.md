@@ -1,4 +1,4 @@
-# Overtime Esports · versión local 0.7
+# Overtime Esports · versión local 0.8
 
 Aplicación local en español argentino. Necesitás Node.js con node:sqlite (probado con Node 26.15). No usa paquetes externos. No hace falta ejecutar npm install. No hay conexión a servicios de terceros.
 
@@ -20,6 +20,15 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 - Con otro alias, elegí la copa, Inscribir equipo y cargá cinco alias únicos. La reserva ocupa un cupo. Repetí con otra sesión por equipo.
 - En la ficha del torneo, admin registra el pago manualmente y el capitán marca Check-in. Si la inscripción es cero, solo hace falta check-in. Para liberar una reserva paga conciliá fuera de la web, revertí el registro y recién entonces da de baja. El registro no transfiere ni devuelve dinero.
 - El sorteo exige todos los cupos confirmados. Antes de recibir la primera inscripción podés editar el torneo. No hay edición de marcadores cerrados ni eliminación de copas. Usá datos ficticios.
+
+## Navegación de la versión 0.8
+
+- Inicio destaca la inscripción abierta más próxima, muestra el premio, costo y cupos y da acceso a las salas activas o los últimos resultados. En una base nueva aparece una guía breve para competir.
+- Torneos permite filtrar por próximos, en juego o finalizados. Cada tarjeta muestra ocupación, fecha y premio. El precio por equipo es el de lista.
+- Partidas agrupa las salas abiertas y cerradas. Los capitanes también pueden consultar sus cruces. Cualquier visitante puede ver la información pública, abrir Planteles y entrar al perfil de cada titular. No hay transmisión en video, marcador en vivo de CS2 ni acceso público al chat.
+- Cuadro y Jugadores permiten cambiar de torneo desde el selector superior. Deslizá el cuadro en pantallas pequeñas. El menú lateral se abre con el botón de la esquina superior izquierda y se cierra al elegir una sección, tocar afuera o presionar Escape.
+- La campana indica tareas y avisos de la cuenta. Administrar reúne próximos torneos y tareas. En cada copa, la barra con el icono de ajustes agrupa edición, reglas, repetición y CSV según el estado de la inscripción.
+- La actualización es visual y conserva la estructura de los datos de la versión 0.7. El ZIP se distribuye sin base de datos. Si querés conservar tus pruebas, hacé una copia y usá tu carpeta data con el servidor apagado. Al reiniciar recargá el navegador.
 
 ## Administrar el emprendimiento · versión 0.7
 

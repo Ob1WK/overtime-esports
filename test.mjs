@@ -89,10 +89,19 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
       assert(csv.includes('12000;38000;0'))
       assert(csv.includes("'=1+1"))
     }
+    if(hash==='#partidas/1/live')assert.equal(nodes['#app'].innerHTML.match(/class="fixture"/g)?.length,4)
+    if(hash==='#sala/1/0'){
+      assert(nodes['#app'].innerHTML.includes('Planteles · 5 contra 5'))
+      if(!cookie){
+        assert(nodes['#app'].innerHTML.includes('Sala pública'))
+        assert(!nodes['#app'].innerHTML.includes('id="chat"'))
+      }
+    }
     assert(!nodes['#app'].innerHTML.includes('<img onerror'))
     assert(nodes['#app'].innerHTML.length>80)
   }
-  for(const hash of ['','#admin/1/finance','#admin/1/support','#admin/1/calendar','#admin/1/users','#admin/1/audit','#avisos','#admin','#torneos','#copa/1','#cuadro/1','#jugadores/1','#jugadores/1/0/0','#sala/1/0'])await render(admin,hash)
+  for(const hash of ['','#torneos/1/all','#torneos/1/live','#partidas/1/live','#partidas/1/end','#admin/1/finance','#admin/1/support','#admin/1/calendar','#admin/1/users','#admin/1/audit','#avisos','#admin','#torneos','#copa/1','#cuadro/1','#jugadores/1','#jugadores/1/0/0','#sala/1/0'])await render(admin,hash)
+  await render('','#sala/1/0')
   for(let game=0;game<7;game++){
     const c=await cup(),g=c.games[game]
     assert(g.pair.every(i=>Number.isInteger(i)))
