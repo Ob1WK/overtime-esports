@@ -1,10 +1,11 @@
+import {directory} from './clubs.mjs'
 import {snapshot} from './backup.mjs'
 import {dirname,join,basename} from 'node:path'
 import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,randomInt} from 'node:crypto'
 import {readFileSync,mkdirSync} from 'node:fs'
-import {apply,create,check,field,practice,scheduled} from './engine.mjs'
+import {apply,create,check,field,practice,scheduled,advance} from './engine.mjs'
 import {pathToFileURL} from 'node:url'
 
 function view(c,user){
@@ -37,6 +38,7 @@ function view(c,user){
 export function app(path,print=console.log){
   const db=new DatabaseSync(path)
   db.exec('CREATE TABLE IF NOT EXISTS cups(id INTEGER PRIMARY KEY, data TEXT NOT NULL)')
+  const community=directory(db)
   const add=db.prepare('INSERT INTO cups(data) VALUES(?)')
   const all=db.prepare('SELECT * FROM cups ORDER BY id DESC')
   if(!all.get())add.run(JSON.stringify(create({name:'Open Cup',size:8,fee:25000,prize:150000,date:'2027-01-16T17:00'})))
@@ -55,6 +57,12 @@ export function app(path,print=console.log){
         res.setHeader('Content-Type',mime[file.split('.').pop()])
         return res.end(readFileSync(new URL('./public/'+file,import.meta.url)))
       }
+      if(req.method==='GET'&&/^\/picture\/[a-f0-9-]{36}\?v=[a-f0-9-]{36}$/.test(req.url)){
+        const bytes=community.picture(req.url.split('?')[0].slice(9))
+        check(bytes)
+        res.setHeader('Content-Type','image/png')
+        return res.end(bytes)
+      }
       res.setHeader('Content-Type','application/json')
       check(req.url==='/api')
       const cookie='ot'+server.address().port+'='
@@ -62,20 +70,27 @@ export function app(path,print=console.log){
       const session=sessions.get(key)
       const user=session?.until>Date.now()?session.user:null
       const send=o=>res.end(JSON.stringify(o))
-      if(req.method==='GET')return send({revision:3,user,cups:all.all().map(row=>({id:row.id,...view(JSON.parse(row.data),user)}))})
+      if(req.method==='GET')return send({revision:5,user,...community.state(user),cups:all.all().map(row=>({id:row.id,...view(JSON.parse(row.data),user)}))})
       check(req.method==='POST'&&req.headers.origin==='http://'+host&&req.headers['content-type']==='application/json')
       let body=''
       req.setEncoding('utf8')
-      for await(const part of req){body+=part;check(body.length<10000)}
+      for await(const part of req){body+=part;check(body.length<210000)}
       const p=JSON.parse(body)
       if(p.action==='code'||p.action==='login'){
-        const name=field(p.user).toLowerCase()
-        check(/^[a-z0-9_-]{3,24}$/.test(name),'Usá de 3 a 24 letras simples, números, - o _')
+        const name=field(p.user,120).toLowerCase()
+        const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name)
+        check(email||/^[a-z0-9_-]{3,24}$/.test(name),'Usá de 3 a 24 letras simples, números, - o _')
         const prev=codes.get(name)
         if(p.action==='code'){
           check(!prev||prev.until<Date.now()+290000,'Esperá 10 segundos para pedir otro código')
           const code=String(randomInt(100000,1000000))
           codes.set(name,{code,until:Date.now()+300000,tries:5})
+          if(email&&process.env.OT_MAIL_URL){
+            check(process.env.OT_MAIL_URL.startsWith('https://')&&process.env.OT_MAIL_TOKEN,'Revisá el adaptador de correo')
+            const r=await fetch(process.env.OT_MAIL_URL,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.OT_MAIL_TOKEN},body:JSON.stringify({to:name,code})})
+            check(r.ok,'El servicio de correo rechazó el envío')
+            return send({ok:true,mail:true})
+          }
           print('Acceso local · '+name+' · '+code)
           return send({ok:true})
         }
@@ -83,11 +98,16 @@ export function app(path,print=console.log){
         codes.delete(name)
         const token=randomBytes(32).toString('hex')
         sessions.delete(key)
-        sessions.set(token,{user:name,until:Date.now()+43200000})
+        sessions.set(token,{user:community.account(name),until:Date.now()+43200000})
         res.setHeader('Set-Cookie',cookie+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200')
         return send({ok:true})
       }
       check(user,'Ingresá de nuevo')
+      if(['avatar','emblem'].includes(p.action)){community.upload(user,p);return send({ok:true})}
+      if(['profile','club','invite','accept','captain','bench','depart','penalty','revoke'].includes(p.action)){
+        community.change(user,p)
+        return send({ok:true})
+      }
       if(p.action==='backup'){
         check(user==='admin'&&path!==':memory:')
         return send({file:basename(snapshot(db,join(dirname(path),'copias')))})
@@ -102,7 +122,9 @@ export function app(path,print=console.log){
         check(row,'Torneo inexistente')
         const c=JSON.parse(row.data)
         check(['chat','report'].includes(p.action)||p.version===c.version,'La copa cambió. Revisá el estado y volvé a intentar.')
+        const entry=['join','wait'].includes(p.action)?community.roster(user,c,p):null
         apply(c,p,user)
+        if(entry)Object.assign((p.action==='join'?c.teams:c.queue).at(-1),entry)
         if(p.action!=='chat')c.version++
         db.prepare('UPDATE cups SET data=? WHERE id=?').run(JSON.stringify(c),+p.id)
       }
@@ -112,11 +134,11 @@ export function app(path,print=console.log){
       res.end(JSON.stringify({error:err.constructor===Error&&!err.code?err.message:'Solicitud inválida'}))
     }
   })
-  const pending=db.prepare("SELECT id,data FROM cups WHERE json_extract(data,'$.auto')=1")
+  const pending=db.prepare("SELECT id,data FROM cups WHERE json_extract(data,'$.auto')=1 OR json_extract(data,'$.seconds')>0")
   function tick(){
     for(const row of pending.all()){
       const c=JSON.parse(row.data)
-      if(scheduled(c)){
+      if(scheduled(c)||advance(c)){
         c.version++
         db.prepare('UPDATE cups SET data=? WHERE id=?').run(JSON.stringify(c),row.id)
       }

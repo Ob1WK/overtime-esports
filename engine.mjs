@@ -25,7 +25,14 @@ export function apply(c,p,user) {
   let label=''
   const queue=c.queue??=[]
   const costs=c.costs??=[]
-  if(action==='expense'){
+  if(action==='rules'){
+    check(admin&&!teams.length&&!c.games.length)
+    check([0,30,60,90].includes(+p.seconds)&&[0,15,30,60].includes(+p.window))
+    const maps=field(p.maps,200).split(',').map(x=>field(x,22))
+    check(maps.length===7&&new Set(maps.map(m=>m.toLowerCase())).size===7,'Elegí 7 mapas distintos')
+    Object.assign(c,{seconds:+p.seconds,window:+p.window,rules:field(p.rules,1500),maps,side:true})
+    label='Reglamento publicado'
+  } else if(action==='expense'){
     check(admin)
     const amount=number(p.amount)
     check(amount>0,'El importe debe ser positivo')
@@ -52,7 +59,7 @@ export function apply(c,p,user) {
     label='Baja de la lista de espera'
   } else if(action==='edit'){
     check(admin&&!teams.length&&!c.games.length,'Solo podés editar antes de recibir inscripciones')
-    Object.assign(c,create(p),{version:c.version,log:c.log,auto:false})
+    Object.assign(c,create(p),{maps:c.maps,version:c.version,log:c.log,auto:false})
     label='Torneo actualizado'
   } else if(action==='join'||action==='wait'){
     const all=teams.concat(queue)
@@ -80,6 +87,8 @@ export function apply(c,p,user) {
     }
     if(action==='ready'){
       check(t.paid,'Falta registrar el pago')
+      const start=Date.parse(c.date+':00-03:00')
+      check(admin||!c.window||Date.now()>=start-c.window*60000&&Date.now()<start,'Check-in fuera de horario')
       t.ready=!t.ready
       label=(t.ready?'Presente · ':'Check-in anulado · ')+t.name
     }
@@ -99,6 +108,7 @@ export function apply(c,p,user) {
     for(let i=0;i<c.size-1;i++){
       c.games.push({pair:i<c.size/2?seeds.slice(2*i,2*i+2):[null,null],bans:[],chat:[],score:null,winner:null})
     }
+    for(const g of c.games)arm(c,g)
     label='Cuadro sorteado'
   } else if(action==='resolve'){
     const ticket=c.tickets[number(p.ticket)]
@@ -114,24 +124,37 @@ export function apply(c,p,user) {
       return
     }
     if(action==='ticket'){
-      c.tickets.push({game:id,actor,owner:user,text:field(p.text,400),response:''})
+      const evidence=p.evidence?field(p.evidence,500):''
+      check(!evidence||/^https:\/\/[^\s]+$/.test(evidence),'Usá un enlace HTTPS')
+      c.tickets.push({game:id,actor,owner:user,text:field(p.text,400),evidence,response:''})
       label='Ticket abierto'
     } else {
       check(!g.score)
       if(action==='pause'){
         check(admin)
         g.paused=!g.paused
+        if(g.paused){g.remaining=Math.max(0,g.deadline-Date.now())||0;delete g.deadline}
+        else if(g.remaining)g.deadline=Date.now()+g.remaining
+        else arm(c,g)
         label=g.paused?'Partida pausada':'Partida reanudada'
+      } else if(action==='side'){
+        check(c.side&&g.map&&!g.side&&!g.paused&&['CT','T'].includes(p.side))
+        check(admin||mine===teams[g.pair[0]])
+        check(!g.deadline||Date.now()<g.deadline,'Turno vencido')
+        g.side=p.side;delete g.deadline
+        label=teams[g.pair[0]].name+' comienza '+p.side
       } else if(action==='ban'){
+        check(!g.deadline||Date.now()<g.deadline,'Turno vencido')
         check(!g.paused,'Partida pausada')
         const t=teams[g.pair[g.bans.length%2]]
         check((admin||mine===t)&&g.bans.length<6&&c.maps.includes(p.map)&&!g.bans.includes(p.map),'Mapa o turno inválido')
         g.bans.push(p.map)
         if(g.bans.length===6)g.map=c.maps.find(m=>!g.bans.includes(m))
+        arm(c,g)
         label=actor+' · veto de '+p.map+' por '+t.name
       } else {
         check(!g.paused,'Partida pausada')
-        check(g.map&&(action==='score'&&admin||action==='report'&&!admin&&!g.disputed))
+        check(g.map&&(!c.side||g.side)&&(action==='score'&&admin||action==='report'&&!admin&&!g.disputed))
         check(!c.tickets.some(t=>t.game===id&&!t.response),'Resolvé los tickets de la sala primero')
         const a=number(p.a,100),b=number(p.b,100),hi=Math.max(a,b),lo=Math.min(a,b)
         check(hi===13&&lo<=11||hi>=16&&(hi-16)%3===0&&lo>=hi-4&&lo<=hi-2,'Resultado incompatible con MR12 y prórrogas MR3')
@@ -156,7 +179,7 @@ export function apply(c,p,user) {
         g.score=[a,b]
         g.winner=g.pair[a>b?0:1]
         const next=c.games[c.size/2+Math.floor(id/2)]
-        if(next)next.pair[id%2]=g.winner
+        if(next){next.pair[id%2]=g.winner;arm(c,next)}
         else c.champ=g.winner
         label=teams[g.winner].name+' ganó '+hi+'–'+lo
       }
@@ -168,6 +191,7 @@ export function apply(c,p,user) {
 export function practice(){
   const date=new Date(Date.now()+86400000-3*3600000).toISOString().slice(0,16)
   const c=create({name:'Open Cup · Práctica',size:8,fee:25000,prize:150000,date})
+  c.side=true;c.seconds=60;c.rules='Práctica · el primer equipo elige lado. Los turnos vencidos se resuelven por sorteo.'
   const names=['Río Sur','Distrito Sur','Delta Five','Faro Club','Austral','Origen','Barrio Norte','Pampa']
   names.forEach((name,i)=>{
     const owner='cap'+(i+1)
@@ -190,4 +214,24 @@ export function scheduled(c,now=Date.now()){
   if(c.teams.length!==c.size||!c.teams.every(t=>t.ready&&t.paid))return false
   apply(c,{action:'start'},'admin')
   return true
+}
+
+function arm(c,g,now=Date.now()){
+  delete g.deadline
+  if(c.seconds&&!g.pair.includes(null)&&!g.paused&&!g.score&&(!g.map||c.side&&!g.side))g.deadline=now+c.seconds*1000
+}
+export function advance(c,now=Date.now()){
+  let changed=false
+  c.games.forEach((g,i)=>{
+    if(!g.deadline||g.deadline>now||g.paused||g.score)return
+    if(!g.map){
+      const left=c.maps.filter(m=>!g.bans.includes(m))
+      g.bans.push(left.splice(randomInt(left.length),1)[0])
+      if(left.length===1)g.map=left[0]
+    }else g.side=randomInt(2)?'CT':'T'
+    arm(c,g,now)
+    c.log.unshift({time:now,label:'Partida '+(i+1)+' · Tiempo agotado · '+(g.side?'Lado '+g.side:'Veto de '+g.bans.at(-1))})
+    changed=true
+  })
+  return changed
 }

@@ -35,17 +35,17 @@ async function refresh(poll=false){
   try{
     const next=await api()
     if(request!==serial)return
-    if(next.revision!==3){
+    if(next.revision!==5){
       $('#app').innerHTML=panel('Actualización disponible','Cerrá la consola anterior de Overtime y ejecutá Iniciar.cmd desde la carpeta actualizada. Después recargá esta página.')
       return
     }
-    if(poll&&JSON.stringify(next)===JSON.stringify(state))return
+    if(poll&&JSON.stringify(next)===JSON.stringify(state)&&!Array.from(document.querySelectorAll('[data-until]')).some(x=>Number(x.dataset.until)<=Date.now()))return
     if(poll&&(modal.open||busy||document.activeElement.matches('input:not(#chat),select')))return
     const draft=$('#chat')?.value, typing=document.activeElement.id==='chat', caret=$('#chat')?.selectionStart
     state=next;render()
     if(draft&&$('#chat'))$('#chat').value=draft
     if(typing&&$('#chat')){ $('#chat').focus({preventScroll:true});$('#chat').setSelectionRange(caret,caret) }
-    if(poll&&!typing)toast('Actividad nueva · revisá tus avisos')
+    if(poll&&!typing&&!document.querySelector('[data-until]'))toast('Actividad nueva · revisá tus avisos')
   }catch{toast('Sin conexión al servidor local. Reintentando…')}
 }
 const status=c=>c.champ!==null?'Finalizado':c.games.length?'En juego':c.teams.length===c.size?'Cupo completo':'Inscripción abierta'
@@ -70,17 +70,17 @@ function cup(){
   const actions=(admin?btn('Exportar CSV','csv'):'')+(admin&&!c.teams.length?btn('Editar torneo','edit'):'')+link('Cuadro','cuadro/'+c.id)+link('Jugadores','jugadores/'+c.id)+
     (admin&&open?(c.teams.length===c.size&&c.teams.every(t=>t.ready&&t.paid)?btn('Sortear e iniciar','start','','primary'):tag('Esperando check-in · '+c.teams.filter(t=>t.ready).length+'/'+c.size)):!admin&&!mine&&open&&c.teams.length<c.size?btn('Inscribir equipo',user?'join':'access','','primary'):'')
   const list=c.teams.map((t,i)=>row('<b>'+team(i)+'</b> '+(t.mine?tag('Tu equipo'):'')+'<br><small>'+t.players.map(esc).join(' · ')+'</small>',
-    tag(t.ready?'Presente':'Sin check-in')+((admin||t.mine)&&c.fee?tag(t.paid?'Pago registrado':'Pago pendiente'):'')+
+    tag(t.ready?'Presente':'Sin check-in')+(admin&&!t.ready&&t.ids&&Date.now()>=Date.parse(c.date+':00-03:00')?btn('Revisar ausencia','absence',t.ids[0]):'')+((admin||t.mine)&&c.fee?tag(t.paid?'Pago registrado':'Pago pendiente'):'')+
     (open&&(admin||t.mine)?(admin&&c.fee?btn(t.paid?'Revertir pago':'Registrar pago','pay',i):'')+(t.paid?btn(t.ready?'Anular check-in':'Check-in','ready',i):'')+(!c.fee||!t.paid?btn('Dar de baja','remove',i):''):''))).join('')
   const amount=c.teams.filter(t=>t.paid).length*c.fee
   return `<div class="cap">${date(c)} · ${status(c)}</div><h1>${esc(c.name)}</h1><div class="actions">${actions}</div>`+summary()+
-    enrollment()+ (admin?finance(amount):'')+
+    competition()+enrollment()+ (admin?finance(amount):'')+
     section('Equipos')+panel('Planteles · primer alias como capitán',list||'<p>Todavía no hay equipos inscriptos.</p>')+
     section('Reglas de juego')+panel('Eliminación directa · un mapa','<p>Al completar los pagos y el check-in, la organización sortea los cruces. Los capitanes vetan de a un mapa por turno. Empieza el primer equipo del cruce. Se juega el mapa restante con MR12 y prórrogas MR3.</p>'+c.maps.map(tag).join(' '))+
     tickets()+section('Actividad')+panel('Últimos movimientos',c.log.slice(0,20).map(e=>row(esc(e.label),time(e.time))).join('')||'Sin actividad')
 }
 function tickets(){
-  return c.tickets.length?section('Soporte')+c.tickets.map(t=>panel('Sala '+(t.game+1)+' · '+t.actor,'<p>'+esc(t.text)+'</p>'+(t.response?'Respuesta · '+esc(t.response):admin?btn('Responder y cerrar','resolve',t.id):tag('Pendiente')))).join(''):''
+  return c.tickets.length?section('Soporte')+c.tickets.map(t=>panel('Sala '+(t.game+1)+' · '+t.actor,'<p>'+esc(t.text)+'</p>'+(t.evidence?'<p>Evidencia · '+esc(t.evidence)+'</p>':'')+(t.response?'Respuesta · '+esc(t.response):admin?btn('Responder y cerrar','resolve',t.id):tag('Pendiente')))).join(''):''
 }
 function heading(){
   return link('← '+c.name,'copa/'+c.id,'cap')
@@ -93,14 +93,14 @@ function bracket(){
       const g=c.games[i],name=n===4?'Cuartos':n===2?'Semifinal':'Final'
       body+=`<a class="panel game ${g&&ready(g)?'playable':'waiting'}" ${g&&ready(g)?'href="#sala/'+c.id+'/'+i+'"':''}><div class="cap">${name} · 0${i+1}</div>`+
         (g?.pair||[null,null]).map((t,k)=>'<div class="spread"><b>'+team(t)+'</b><strong>'+(g?.score?.[k]??'—')+'</strong></div>').join('')+
-        '<small>'+(!g||!ready(g)?'En espera':g.paused?'En pausa':g.score?'Finalizada · '+g.map:g.map||'Veto de mapas →')+'</small></a>'
+        '<small>'+(!g||!ready(g)?'En espera':g.paused?'En pausa':g.score?'Finalizada · '+esc(g.map):esc(g.map)||'Veto de mapas →')+'</small></a>'
     }
     body+='</div>';n/=2
   }
   return heading()+section('Cuadro de partidas')+(c.champ!==null?panel('Campeón',team(c.champ)):'')+'<div class="bracket">'+body+'</div>'
 }
 function scorePanel(g){
-  if(!g.map||g.paused||g.score||!g.chat)return ''
+  if(!g.map||c.side&&!g.side||g.paused||g.score||!g.chat)return ''
   if(!admin&&g.disputed)return panel('En revisión','Los marcadores no coinciden. La organización recibió un ticket y debe confirmar el resultado.')
   if(!admin&&g.myReport)return panel('Marcador enviado',g.myReport.join(' – ')+' · Esperando al otro capitán.')
   const reports=admin&&g.reports?g.reports.map((v,k)=>row(team(g.pair[k]),v?v.join(' – '):'Pendiente')).join(''):''
@@ -112,13 +112,13 @@ function room(){
   if(!g||!ready(g))return bracket()
   const turn=g.pair[g.bans.length%2],can=admin||c.teams[turn].mine
   const maps=c.maps.filter(m=>!g.bans.includes(m))
-  const bans=g.bans.map((m,k)=>row(team(g.pair[k%2]),'× '+m)).join('')
+  const bans=g.bans.map((m,k)=>row(team(g.pair[k%2]),'× '+esc(m))).join('')
   const chat=g.chat?panel('Chat privado de la sala','<div class="chat">'+g.chat.map(m=>'<b>'+esc(m.actor)+'</b> <time>'+time(m.time)+'</time><p>'+esc(m.text)+'</p>').join('')+'</div>'+
     form('chat','<input id="chat" name="text" placeholder="Mensaje a la sala" required maxlength="300">','Enviar','class="row"')+'<br>'+btn('Abrir ticket','ticket')):panel('Sala pública','Solo los capitanes de este cruce y la organización pueden acceder al chat.')
   return heading()+section('Partida '+(index+1))+
     '<div class="panel versus"><h2>'+team(g.pair[0])+'</h2><h2><strong>'+(g.score?.join(' : ')||'VS')+'</strong></h2><h2>'+team(g.pair[1])+'</h2></div><br><div class="columns"><div>'+
     (admin&&!g.score?'<div class="controls">'+btn(g.paused?'Reanudar partida':'Pausar partida','pause')+'</div>':'')+panel(g.paused?'En pausa':g.map?'Mapa · '+g.map:'Veto de mapas · '+g.bans.length+'/6',(!g.paused&&!g.map?'<p>Turno de '+team(turn)+(admin?' · intervención de organización':'')+'</p><div class="actions maps">'+maps.map(m=>can?btn(m,'ban',m):tag(m)).join('')+'</div>':'')+bans)+
-    scorePanel(g)+
+    sidePanel(g)+scorePanel(g)+
     (g.score?panel('Ganador',team(g.winner)+'<p>Confirmado por · '+esc(g.source||'Organización')+'</p>'):'')+'</div>'+chat+'</div>'+tickets()+'<br>'+link('Volver al cuadro','cuadro/'+c.id)
 }
 function players(){
@@ -141,10 +141,10 @@ function render(){
   page=parts[0]||'inicio';index=Number(parts[2]);tab=Number(parts[3])
   c=state.cups.find(o=>o.id===Number(parts[1]))||state.cups[0]
   if(page==='inicio')c=state.cups.find(o=>status(o)==='Inscripción abierta')||state.cups[0]
-  $('#nav').innerHTML=[['inicio','Inicio'],['torneos','Torneos'],['cuadro','Cuadro'],['jugadores','Jugadores'],...(user?[['avisos','Avisos · '+feed().length]]:[]),...(admin?[['admin','Administrar']]:[])].map(([url,t])=>link(t,url+'/'+c.id,page===url?'active':'')).join('')
-  $('#account').innerHTML=user?btn(user+' · Salir','logout'):btn('Ingresar','access','','primary')
+  $('#nav').innerHTML=[['inicio','Inicio'],['torneos','Torneos'],['cuadro','Cuadro'],['jugadores','Jugadores'],['equipos','Equipos'],...(person()?[['perfil','Perfil']]:[]),...(user?[['avisos','Avisos · '+feed().length]]:[]),...(admin?[['admin','Administrar']]:[])].map(([url,t])=>link(t,url+'/'+c.id,page===url?'active':'')).join('')
+  $('#account').innerHTML=user?btn((person()?.nick||user)+' · Salir','logout'):btn('Ingresar','access','','primary')
   const views={inicio:home,torneos:()=>section('Torneos')+cards(),copa:cup,cuadro:bracket,sala:room,jugadores:players,
-    avisos:inbox,admin:()=>admin?dashboard():home()}
+    perfil:profilePage,equipos:clubsPage,invitar:clubsPage,avisos:inbox,admin:()=>admin?dashboard():home()}
   $('#app').innerHTML=(Object.hasOwn(views,page)?views[page]:home)()
   const box=$('.chat')
   if(box)box.scrollTop=box.scrollHeight
@@ -158,7 +158,7 @@ async function submit(action,values={}){
     if(action==='backup'){popup('Copia verificada','<p>Se guardó en la carpeta de datos del servidor.</p><code>data/copias/'+esc(result.file)+'</code>');return}
     if(action==='code'){
       loginName=values.user
-      popup('Código local','<p>Leé el código de seis dígitos en la ventana que inició Overtime. Vence en 5 minutos.</p>'+form('login',input('Código','code','text','',6),'Entrar'))
+      popup('Código de acceso',result.mail?'<p>Revisá tu correo.</p>'+form('login',input('Código','code','text','',6),'Entrar'):'<p>Leé el código de seis dígitos en la consola local. Vence en 5 minutos.</p>'+form('login',input('Código','code','text','',6),'Entrar'))
       return
     }
     if(action==='chat'&&$('#chat')&&$('#chat').value===values.text)$('#chat').value=''
@@ -167,9 +167,11 @@ async function submit(action,values={}){
     if(action==='create'||action==='practice')location.hash='copa/'+result.id
     if(action==='start')location.hash='cuadro/'+c.id
     if(action==='score'||action==='report'&&c.games[index]?.score)location.hash='cuadro/'+c.id
+    if(action==='login'&&person()&&page!=='invitar'&&!feed().length)location.hash='perfil/'+c.id
     if(action==='login'&&admin)location.hash='admin'
-    if(action==='login'&&!admin&&feed().length)location.hash='avisos'
-    if(action==='logout')location.hash='inicio'
+    if(action==='login'&&!admin&&page!=='invitar'&&feed().length)location.hash='avisos'
+    if(action==='logout'&&page!=='invitar')location.hash='inicio'
+    if(action==='accept')location.hash='equipos/'+c.id
     if(action!=='chat')toast('Listo · cambios aplicados')
     if(action==='chat'&&$('#chat'))$('#chat').focus()
   }catch(e){
@@ -189,23 +191,48 @@ document.addEventListener('click',e=>{
   if(a==='backup'&&!confirm('Se guardará una copia completa de la base, incluidos chats y tickets, en el disco del servidor. ¿Continuar?'))return
   if(a==='csv'&&admin)return downloadReport()
   if(a==='practice'&&!confirm('Crear una copa nueva con 8 equipos y pagos ficticios. ¿Continuar?'))return
-  if(a==='access')return popup('Acceso local','<p>Usá <b>admin</b> para organizar o un alias distinto para cada capitán. Solo para desarrollo en esta computadora.</p>'+form('code',input('Usuario','user','text','',24),'Solicitar código'))
+  if(a==='access')return popup('Ingresar o registrarte','<p>Usá un correo de prueba para tener perfil. Para practicar sin perfil ingresá un alias o admin. Por defecto el código aparece en la consola local.</p>'+form('code',input('Correo o alias local','user','text','',120),'Solicitar código'))
   if(a==='edit'){
     popup('Editar torneo',form(a,input('Nombre','name','text',c.name,48)+input('Fecha y hora argentina','date','datetime-local',c.date)+'<label>Equipos<select name="size"><option>8</option><option>4</option></select></label>'+input('Inscripción ARS','fee','number',c.fee)+input('Premio ARS','prize','number',c.prize),'Guardar cambios'))
     $('#form select').value=c.size;return
   }
   if(a==='create')return popup('Crear torneo',form(a,input('Nombre','name','text','Open Cup',48)+input('Fecha y hora argentina','date','datetime-local')+'<label>Equipos<select name="size"><option>8</option><option>4</option></select></label>'+input('Inscripción ARS','fee','number',25000)+input('Premio ARS','prize','number',150000),'Publicar localmente'))
+  if(a==='absence')return popup('Ausencia · '+person(id).nick,'<p>Comprobá la ausencia antes de sancionar.</p>'+link('Ver historial','perfil/'+c.id+'/'+id)+form('penalty','<input type="hidden" name="person" value="'+esc(id)+'">'+choice('Días · 0 advertencia','days',[0,1,7,30],0)+input('Motivo','text','text','Ausencia en '+c.name+' · '+date(c),240),'Registrar'))
+  if(a==='avatar'||a==='emblem')return popup(b.textContent,form(a,'<label>PNG o JPG · hasta 4 MB<input type="file" name="photo" required accept="image/png,image/jpeg"></label><p>Se ajusta a un cuadrado de 144 píxeles. La imagen será pública en la web local.</p>','Guardar imagen'))
+  if(a==='profile'){
+    const x=person()
+    return popup('Tu perfil',form(a,input('Nickname','nick','text',x.nick,22)+badgeOptions('Avatar',x.icon)+optional('Descripción','bio',x.bio)+optional('SteamID64 sin verificar','steam',x.steam,17),'Guardar'))
+  }
+  if(a==='club')return popup('Nuevo equipo',form(a,input('Nombre','name')+input('Sigla','tag','text','',5)+badgeOptions('Emblema','Fuego'),'Crear'))
+  if(a==='copy'){
+    const box=$('input[readonly]');box.select()
+    navigator.clipboard?.writeText(box.value).then(()=>toast('Enlace copiado')).catch(()=>toast('Usá Ctrl+C'))
+    return
+  }
+  if(a==='rules')return popup('Reglamento',form(a,input('Siete mapas separados por coma','maps','text',c.maps.join(', '),200)+choice('Segundos por turno · 0 sin límite','seconds',[0,30,60,90],c.seconds??60)+choice('Minutos previos de check-in · 0 libre','window',[0,15,30,60],c.window??30)+'<label>Reglas<textarea required name="rules" maxlength="1500">'+esc(c.rules||'Presentarse a horario. El primer equipo elige lado tras el veto. Las ausencias se revisan por organización.')+'</textarea></label>','Publicar reglas'))
+  if(a==='penalty'){
+    payload={person:id}
+    return popup('Sanción · '+person(id).nick,form(a,choice('Días de suspensión · 0 advertencia','days',[0,1,7,30],0)+input('Motivo','text','text','',240),'Registrar'))
+  }
+  if(['captain','depart','bench','revoke','side'].includes(a)&&!confirm(b.textContent+' ¿Confirmás?'))return
+  if(['join','wait'].includes(a)&&person()){
+    const t=squad()
+    if(!t||t.captain!==user||t.members.length-t.bench.length!==5)return popup('Plantel incompleto','<p>Solo un capitán con cinco titulares puede inscribir al equipo.</p>'+link('Gestionar equipo','equipos/'+c.id))
+    if(!confirm('Inscribir a '+t.name+' con los cinco titulares actuales. El plantel quedará fijado para esta copa. ¿Confirmás?'))return
+    return submit(a)
+  }
   if(a==='join'||a==='wait')return popup(a==='wait'?'Lista de espera':'Inscribir equipo',form(a,input('Equipo','name')+Array.from({length:5},(_,i)=>input(i?'Jugador '+(i+1):'Capitán','player'+i,'text',i?'':user,22)).join(''),a==='wait'?'Anotarme sin pagar':'Reservar lugar'))
   if(a==='resolve'||a==='ticket'){
     payload={ticket:id}
-    return popup(b.textContent,form(a,input('Mensaje','text','text','',400),'Enviar'))
+    return popup(b.textContent,form(a,input('Mensaje','text','text','',400)+(a==='ticket'?optional('Enlace HTTPS a evidencia','evidence','',500):''),'Enviar'))
   }
   if(['pay','remove','start','ban'].includes(a)&&!confirm(b.textContent+' · '+(a==='ban'?'Vetar mapa':a==='start'?c.name:c.teams[id].name)+' ¿Confirmás?'))return
-  submit(a,{team:id,map:id})
+  submit(a,{team:id,map:id,person:id,side:id,key:id,invitation:id})
 })
 document.addEventListener('submit',e=>{
   e.preventDefault()
   const a=e.target.dataset.action
+  if(a==='avatar'||a==='emblem')return sendImage(a,e.target.elements.photo.files[0])
   if(a==='report'&&!confirm('Revisá el orden de los equipos. Solo podés enviar el marcador una vez. ¿Confirmás?'))return
   if(a==='score'&&!confirm('El resultado hará avanzar al ganador y quedará bloqueado. ¿Confirmás?'))return
   submit(a,{...payload,user:loginName,...Object.fromEntries(new FormData(e.target))})
@@ -234,11 +261,13 @@ function feed(){
     o.games.forEach((g,i)=>{
       if(!ready(g)||g.score||(!admin&&!g.pair.includes(mine)))return
       const turn=g.pair[g.bans.length%2]
-      const status=g.disputed?'Marcador en revisión':g.myReport?'Esperando al rival':g.paused?'Partida pausada':g.map?'Mapa elegido · '+g.map:turn===mine?'Te toca vetar':'Veta '+o.teams[turn].name
+      const status=g.disputed?'Marcador en revisión':g.myReport?'Esperando al rival':g.paused?'Partida pausada':g.map&&o.side&&!g.side?'Elección de lado':g.map?'Mapa elegido · '+g.map:turn===mine?'Te toca vetar':'Veta '+o.teams[turn].name
       add(status,g.pair.map(x=>o.teams[x].name).join(' vs. '),'sala/'+o.id+'/'+i)
     })
     if(!admin&&mine>=0&&o.champ!==null)add(o.champ===mine?'¡Campeones!':'Copa finalizada','Ganador · '+o.teams[o.champ].name,'cuadro/'+o.id)
   }
+  for(const x of state.penalties)if(!admin&&!x.revoked)addPenalty(x)
+  function addPenalty(x){alerts.push({title:x.until>Date.now()?'Suspensión':'Antecedente',desc:x.reason,path:'perfil/'+c.id})}
   return alerts
 }
 function inbox(){
@@ -313,4 +342,88 @@ function finance(amount){
     metrics([['Inscripciones cobradas',money(amount)],['Premio previsto',money(c.prize)],['Gastos registrados',money(spent)],['Saldo tras premio y gastos',money(net)]])+
     '<p>El saldo descuenta el premio una sola vez, incluso si todavía no lo entregaste. Estos registros no mueven dinero.</p>'+
     row('Premio · '+money(c.prize),payout)+row('Gastos',btn('Agregar gasto','expense'))+costs)
+}
+
+function person(id=user){return state.people.find(x=>x.id===id)}
+function squad(id=user){return state.clubs.find(t=>t.members.includes(id))}
+function portrait(x){
+  return x.picture?'<img class="crest photo" alt="" src="/picture/'+x.id+'?v='+x.picture+'">':crest(x.icon)
+}
+function crest(icon){
+  const paths={Fuego:'M12 2Q19 12 17 13L21 10Q24 23 12 23Q1 22 5 8L8 13Z',Estrella:'M12 1L15 9H23L17 14L19 22L12 17L5 22L7 14L1 9H9Z',Rayo:'M13 1L3 14H10L8 23L22 9H14L17 1Z',Escudo:'M12 1L22 5V12Q21 18 12 23Q3 18 2 12V5Z'}
+  return '<svg class="crest" viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[icon]+'"/></svg>'
+}
+function choice(label,name,values,selected){
+  return '<label>'+label+'<select name="'+name+'">'+values.map(x=>'<option '+(x===selected?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>'
+}
+function badgeOptions(label,icon){return choice(label,'icon',['Fuego','Rayo','Estrella','Escudo'],icon)}
+function optional(label,name,value='',max=200){
+  return '<label>'+label+'<input name="'+name+'" maxlength="'+max+'" value="'+esc(value)+'"></label>'
+}
+function profilePage(){
+  const me=person(location.hash.split('/')[2]||user)
+  if(!me)return panel('Mi perfil','<p>Para guardar tu perfil ingresá con un correo. Los alias de práctica no crean perfiles.</p>'+(!user?btn('Ingresar','access'):btn('Salir','logout')))
+  const own=user===me.id,t=squad(me.id)
+  const matches=state.cups.filter(o=>o.teams.some(x=>x.ids?.includes(me.id)))
+  const penalties=state.penalties.filter(x=>x.id===me.id)
+  return '<div class="row">'+portrait(me)+'<h2>'+esc(me.nick)+'</h2></div><p>'+esc(me.bio)+'</p>'+
+    '<div class="actions">'+(own?btn('Editar perfil','profile','','primary')+btn('Subir avatar','avatar')+link('Mi equipo','equipos/'+c.id):'')+
+    (admin?btn('Aplicar sanción','penalty',me.id):'')+'</div>'+
+    (own||admin?'<p>'+esc(me.email)+' · SteamID64 '+esc(me.steam||'pendiente')+' · Sin verificar</p>':'')+
+    section('Trayectoria')+panel(t?t.name:'Sin equipo',me.history.map(h=>row(esc(h.name),stamp(h.since)+' — '+(h.until?stamp(h.until):'Actual'))).join('')||'Sin historial')+
+    section('Copas disputadas o inscriptas')+panel('Planteles registrados',matches.map(o=>row(esc(o.name),link(status(o),'copa/'+o.id))).join('')||'Ninguna inscripción')+
+    (own||admin?section('Disciplina')+panel('Historial privado',penalties.map(x=>row(esc(x.reason)+'<br><small>'+stamp(x.time)+' · '+(x.revoked?'Revocada':x.until===x.time?'Advertencia':(x.until>Date.now()?'Suspensión hasta ':'Finalizó ')+stamp(x.until))+'</small>',admin&&!x.revoked?btn('Revocar','revoke',x.key):'')).join('')||'Sin sanciones'):'')
+}
+function stamp(t){return new Date(t).toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',dateStyle:'short',timeStyle:'short'})}
+function clubsPage(){
+  const own=squad(),invite=location.hash.split('/')[2]
+  let top=section('Equipos')
+  if(page==='invitar'&&invite)top+=panel('Invitación de un solo uso',person()?btn('Aceptar invitación','accept',invite,'primary'):!user?btn('Ingresá con tu correo','access'):btn('Salir para ingresar con correo','logout'))
+  if(person()&&!own)top+=btn('Crear equipo','club','','primary')
+  if(!user)top+=btn('Ingresar para crear equipo','access')
+  const cards=state.clubs.slice().sort((a,b)=>Number(b===own)-Number(a===own)).map(t=>{
+    const captain=t.captain===user
+    const members=t.members.map(id=>{
+      const role=id===t.captain?'Capitán':t.bench.includes(id)?'Suplente':'Titular'
+      const manage=captain&&id!==user?btn(role==='Titular'?'Al banco':'A titular','bench',id)+(role==='Titular'?btn('Dar capitanía','captain',id):'')+btn('Quitar','depart',id):id===user&&!captain?btn('Salir del equipo','depart',id):''
+      return row(link(person(id).nick,'perfil/'+c.id+'/'+id)+' '+tag(role),manage)
+    }).join('')
+    const code=t.invite?.expires>Date.now()?t.invite.code:null
+    const url=code?location.origin+'/#invitar/'+c.id+'/'+code:''
+    return panel(t.name,'<div class="row">'+portrait(t)+tag(t.tag)+'<b>'+(t.members.length-t.bench.length)+'/5 titulares · '+t.bench.length+' suplentes</b></div>'+members+
+    (captain?'<br>'+btn('Subir logo','emblem')+' '+btn(code?'Renovar invitación':'Generar invitación','invite')+(code?'<p>Válida por 24 horas para una persona en esta PC. Renovarla invalida el enlace anterior.</p><input readonly aria-label="Enlace" value="'+esc(url)+'">'+btn('Copiar enlace','copy'):''):''))
+  }).join('')
+  return top+'<br>'+cards+section('Comunidad')+panel('Perfiles',state.people.map(p=>row(portrait(p)+' '+esc(p.nick),link('Ver perfil','perfil/'+c.id+'/'+p.id))).join('')||'Todavía no hay cuentas con correo.')
+}
+function clockLabel(end){
+  const sec=Math.max(0,Math.ceil((end-Date.now())/1000))
+  return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')
+}
+function countdown(end){return '<strong data-until="'+end+'">'+clockLabel(end)+'</strong>'}
+setInterval(()=>document.querySelectorAll('[data-until]').forEach(el=>el.textContent=clockLabel(+el.dataset.until)),500)
+function competition(){
+  const start=Date.parse(c.date+':00-03:00'),open=start-c.window*60000
+  const checkin=c.window&&!c.games.length?'<p>Check-in · '+(Date.now()<open?'Abre en '+countdown(open):Date.now()<start?'Cierra en '+countdown(start):'Cerrado · contactá a la organización')+'</p>':''
+  return (admin&&!c.teams.length?btn('Configurar reglamento','rules'):'')+checkin+
+    (c.rules?panel('Reglamento publicado','<p class="rules">'+esc(c.rules)+'</p>'+tag(c.seconds?c.seconds+' s por turno · sorteo al vencer':'Sin límite de veto')+' '+tag('El primer equipo elige lado')):'')
+}
+function sidePanel(g){
+  if(!c.side||g.paused)return ''
+  const clock=g.deadline?'<p>Turno restante · '+countdown(g.deadline)+'</p>':''
+  if(!g.map)return clock
+  if(g.side)return panel('Lados iniciales',row(team(g.pair[0]),tag(g.side))+row(team(g.pair[1]),tag(g.side==='CT'?'T':'CT')))
+  return panel('Elige lado · '+c.teams[g.pair[0]].name,clock+(admin||c.teams[g.pair[0]].mine?btn('CT','side','CT')+' '+btn('T','side','T'):'Esperando elección'))
+}
+
+async function sendImage(action,file){
+  try{
+    if(!file||file.size>4194304||!['image/png','image/jpeg'].includes(file.type))throw Error()
+    const img=await createImageBitmap(file)
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=144
+    const k=144/Math.max(img.width,img.height)
+    canvas.getContext('2d').drawImage(img,(144-img.width*k)/2,(144-img.height*k)/2,img.width*k,img.height*k)
+    img.close()
+    await submit(action,{image:canvas.toDataURL('image/png').split(',')[1]})
+  }catch{$('#form .error').textContent='Elegí un PNG o JPG válido de hasta 4 MB.'}
 }

@@ -132,6 +132,39 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
   const sample=(await snapshot(again)).cups[0]
   assert.equal(sample.teams.length,8)
   await post(again,'start',{id:sample.id,version:0})
+  const lead=await login('lider@example.test')
+  const me=(await snapshot(lead)).user
+  await post(lead,'profile',{nick:'Lince',icon:'Rayo',steam:'76561198000000000',bio:'Hola'})
+  await post(lead,'club',{name:'Los Linces',tag:'LNC',icon:'Escudo'})
+  const members=[]
+  for(let i=0;i<5;i++){
+    const other=await login('socio'+i+'@example.test')
+    members.push(other)
+    await post(lead,'invite')
+    const invitation=(await snapshot(lead)).clubs[0].invite.code
+    assert.equal((await snapshot(other)).clubs[0].invite,undefined)
+    await post(other,'accept',{invitation})
+    await post(other,'accept',{invitation},400)
+  }
+  const publicData=await snapshot()
+  assert.equal(publicData.people[0].email,undefined)
+  assert.equal(publicData.people[0].steam,undefined)
+  assert.equal(publicData.clubs[0].bench.length,1)
+  const teamMember=(await snapshot(members[0])).user
+  await post(lead,'bench',{person:teamMember})
+  await post(lead,'bench',{person:(await snapshot(members[4])).user})
+  await post(lead,'penalty',{person:me,days:1,text:'Test'},400)
+  await post(again,'penalty',{person:me,days:1,text:'Test'})
+  await post(lead,'join',{id:2,version:1},400)
+  await post(again,'revoke',{key:(await snapshot(lead)).penalties[0].key})
+  await post(lead,'join',{id:2,version:1,name:'Falso'})
+  assert.equal((await snapshot(lead)).cups.find(x=>x.id===2).teams[0].name,'Los Linces')
+  await render(lead,'#equipos/2')
+  await render(lead,'#perfil/2')
+  await post(members[0],'depart',{person:teamMember})
+  assert((await snapshot(members[0])).people.find(x=>x.id===teamMember).history[0].until)
+  await close();await open()
+  assert.equal((await snapshot()).clubs[0].members.length,5)
 })
 
 
@@ -218,9 +251,37 @@ test('Al reiniciar en horario, el servidor sortea una sola vez',async t=>{
     await once(s,'listening')
     try{
       const state=await (await fetch('http://127.0.0.1:'+s.address().port+'/api')).json()
-      assert.equal(state.revision,3)
+      assert.equal(state.revision,5)
       assert.equal(state.cups[0].games.length,7)
       assert.equal(state.cups[0].version,1)
     }finally{s.close();await once(s,'close')}
   }
+})
+
+import {advance,create} from './engine.mjs'
+test('Reglamento, horario, veto y elección de lado',()=>{
+  const c=create({name:'Test',size:4,fee:0,prize:0,date:'2099-01-01T20:00'})
+  const rules={action:'rules',seconds:30,window:15,maps:c.maps.join(','),rules:'Prueba'}
+  assert.throws(()=>apply(c,{...rules,maps:'A,A,C,D,E,F,G'},'admin'))
+  apply(c,rules,'admin')
+  c.teams=practice().teams.slice(0,4)
+  assert.throws(()=>apply(c,{action:'ready',team:0},'cap1'))
+  assert.throws(()=>apply(c,rules,'admin'))
+  apply(c,{action:'start'},'admin')
+  const g=c.games[0],pick=(side,user)=>apply(c,{action:'side',game:0,side},user)
+  assert(g.deadline)
+  apply(c,{action:'pause',game:0},'admin')
+  advance(c,Date.now()+60000)
+  assert.equal(g.bans.length,0)
+  apply(c,{action:'pause',game:0},'admin')
+  for(let i=0;i<6;i++)advance(c,g.deadline)
+  assert.equal(new Set([...g.bans,g.map]).size,7)
+  assert.throws(()=>apply(c,{action:'score',game:0,a:13,b:1},'admin'))
+  assert.throws(()=>pick('CT',c.teams[g.pair[1]].owner))
+  pick('CT',c.teams[g.pair[0]].owner)
+  assert.equal(g.side,'CT')
+  assert(!g.deadline)
+  assert.throws(()=>apply(c,{action:'ticket',game:0,text:'Test',evidence:'file:///c:'},'admin'))
+  apply(c,{action:'ticket',game:0,text:'Test',evidence:'https://example.test/video'},'admin')
+  assert.equal(c.tickets[0].evidence,'https://example.test/video')
 })

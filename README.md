@@ -1,4 +1,4 @@
-# Overtime Esports · versión local 0.3
+# Overtime Esports · versión local 0.5
 
 Aplicación local en español argentino. Necesitás Node.js con node:sqlite (probado con Node 26.15). No usa paquetes externos. No hace falta ejecutar npm install. No hay conexión a servicios de terceros.
 
@@ -20,6 +20,24 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 - Con otro alias, elegí la copa, Inscribir equipo y cargá cinco alias únicos. La reserva ocupa un cupo. Repetí con otra sesión por equipo.
 - En la ficha del torneo, admin registra el pago manualmente y el capitán marca Check-in. Si la inscripción es cero, solo hace falta check-in. Para liberar una reserva paga conciliá fuera de la web, revertí el registro y recién entonces da de baja. El registro no transfiere ni devuelve dinero.
 - El sorteo exige todos los cupos confirmados. Antes de recibir la primera inscripción podés editar el torneo. No hay edición de marcadores cerrados ni eliminación de copas. Usá datos ficticios.
+
+## Perfiles y equipos · versión 0.4
+
+1. Abrí Iniciar.cmd en la carpeta descomprimida. Si usás una versión anterior, cerrá su consola primero y conservá una copia de data. Los torneos anteriores mantienen su formato.
+2. Probá con lider@example.test en Ingresar. Usá el código de la consola. La primera entrada crea el perfil y los accesos siguientes recuperan la misma cuenta. El alias admin sigue reservado para organización. Los alias sin correo funcionan como antes para practicar y no crean perfiles.
+3. Entrá en Perfil, editá nickname y descripción, elegí un emblema o subí un avatar PNG o JPG de hasta 4 MB. El SteamID64 opcional se declara sin ingresar con Steam. No se verifica la propiedad. Solo vos y la organización ven ese dato y el correo.
+4. En Equipos elegí Crear equipo. Definí nombre, sigla y emblema. Podés subir un logo. Generá un enlace y copialo. Abrilo en otra sesión privada de la misma máquina, iniciá con socio1@example.test y aceptá. El enlace vence en 24 horas, sirve una sola vez y se invalida si generás otro. Para sumar a cuatro compañeros repetí el proceso con un enlace nuevo por persona.
+5. Hay un máximo de siete integrantes, con cinco titulares incluido el capitán. Para hacer un cambio, mandá primero un titular al banco y después ascendé a un suplente. Podés transferir la capitanía a otro titular. Las salidas quedan en el historial. Solo se admite un equipo activo por perfil.
+6. El capitán inscribe a sus cinco titulares en la ficha de la copa. Queda guardada la alineación de ese día, independiente de cambios posteriores. Los privilegios en esa copa quedan en quien la inscribió. Las salas y el veto siguen reservados a los capitanes y al administrador.
+
+## Competición y disciplina · versión 0.5
+
+- Para probar rápido creá una copa de práctica nueva. Al sortear, cada sala arranca su reloj de 60 segundos. El servidor consume un turno por vencimiento y elige al azar entre los mapas disponibles. La pausa conserva el tiempo restante. Tras seis vetos el primer equipo elige CT o T y el otro recibe el lado opuesto. Si vence el reloj se sortea el lado. La actualización en pantalla puede tardar unos segundos. El servidor debe seguir encendido.
+- Para una copa propia, antes de recibir inscripciones seleccioná Configurar reglamento en su ficha. Indicá siete mapas distintos separados por comas, duración de turno y ventana de check-in previa al inicio en hora argentina. Cero desactiva el temporizador correspondiente. Publicar las reglas habilita la elección de lado. Sin configurar se mantiene el formato anterior.
+- El administrador puede corregir el check-in fuera de horario. Después del inicio previsto puede revisar ausencias de capitanes con perfil. En Equipos → Comunidad → Ver perfil también puede aplicar o revocar advertencias o suspensiones de 1, 7 o 30 días. Las sanciones quedan en el historial privado. Las suspensiones impiden crear equipos, aceptar invitaciones e inscribir nuevas alineaciones con el suspendido. No expulsan automáticamente a quienes ya están inscriptos. Los alias locales de práctica no son identidades verificadas.
+- Desde Abrir ticket podés indicar un enlace HTTPS a evidencia. Se almacena como texto junto al reclamo, sin descargar archivos. No incluyas datos privados ni enlaces con credenciales. El administrador responde y resuelve.
+- No hay conexión a servidores de juego ni envío de correos por defecto. El adaptador opcional requiere OT_MAIL_URL (servicio HTTPS propio que acepte POST JSON con to y code) y OT_MAIL_TOKEN (Bearer). No se configuró proveedor ni se probó la entrega externa. No guardes secretos en Git. Los códigos de consola, alias y el acceso administrativo son exclusivamente locales. No publiques esta versión.
+- El archivo SQLite incluye perfiles, historial, imágenes y sanciones. Las copias contienen información privada. Evitá usar datos reales en el entorno de trabajo.
 
 ## Organización y caja · versión 0.3
 
@@ -54,6 +72,6 @@ Esto es un entorno de desarrollo. Cualquier persona que vea la consola puede ent
 
 1. Preparar repositorio privado y verificar en casa con Node. Para continuar con Codex, abrir la carpeta y pedirle que lea este README y ejecute la prueba.
 2. Separar almacenamiento y autenticación para desplegar la web en Cloudflare Workers y D1. Migrar a tablas relacionales, permisos por usuario, correo verificado, MFA de administración, límites de abuso y copias de seguridad. El servidor Node local no se despliega directamente como Worker.
-3. Agregar invitaciones, cuentas individuales, verificación de SteamID dentro de CS2 sin login web de Steam, estadísticas verificadas y notificaciones persistentes. Hacer configurable el conjunto de mapas y definir tiempos, ausencias y revisión de resultados.
+3. Completar la verificación de SteamID dentro de CS2 sin login web de Steam, estadísticas verificadas y notificaciones persistentes. Hacer configurable el conjunto de mapas y definir tiempos, ausencias y revisión de resultados.
 4. Probar en casa el agente para ServerARG, MatchZy, RCON y demos. Verificar compatibilidad y permisos del proveedor. No se instaló ningún agente. No se depende de Discord ni Ollama.
 5. Probar todo con una copa gratuita. Antes de cobrar, resolver condiciones del torneo, autorizaciones, pagos, reembolsos y conciliación. No publicar el acceso local por código de consola.

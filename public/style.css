@@ -62,3 +62,12 @@ form.row input{flex:1}#toast{position:fixed;bottom:22px;left:50%;transform:trans
 #app>.panel+.panel{margin-top:16px}.panel .metrics b{font-size:clamp(15px,2vw,23px);overflow-wrap:anywhere}
 
 dialog code{overflow-wrap:anywhere;color:var(--accent)}
+
+.crest{width:32px;height:32px;vertical-align:middle;fill:var(--accent);background:#301b10;border:1px solid #623219;border-radius:8px;padding:6px}
+.row>.crest{width:54px;height:54px;padding:10px}
+textarea{display:block;width:100%;min-height:110px;background:#101010;border:1px solid #444;padding:10px;color:white;font:inherit}
+.rules{white-space:pre-wrap}.actions+.panel,button+.panel,input[readonly]+button{margin-top:12px}
+[data-until]{font:700 20px Consolas,monospace}
+nav{min-width:0}#account button{max-width:175px;overflow:hidden;text-overflow:ellipsis}
+
+.crest.photo{object-fit:contain;padding:0}input[type=file]{max-width:100%}
