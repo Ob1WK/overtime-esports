@@ -14,7 +14,7 @@ export function create(p) {
   const size=number(p.size)
   check([4,8].includes(size),'Elegí 4 u 8 equipos')
   const date=field(p.date)
-  check(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(date)&&Number.isFinite(Date.parse(date)),'Fecha inválida')
+  check(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(date)&&Number.isFinite(Date.parse(date+'Z'))&&new Date(date+'Z').toISOString().slice(0,16)===date,'Fecha inválida')
   return {name:field(p.name,48),date,size,fee:number(p.fee),prize:number(p.prize),
     teams:[],games:[],tickets:[],log:[],version:0,champ:null,
     maps:['Mirage','Inferno','Dust II','Ancient','Nuke','Anubis','Train']}
@@ -23,18 +23,52 @@ export function apply(c,p,user) {
   const admin=user==='admin', action=p.action
   const teams=c.teams, mine=teams.find(t=>t.owner===user)
   let label=''
-  if(action==='edit'){
+  const queue=c.queue??=[]
+  const costs=c.costs??=[]
+  if(action==='expense'){
+    check(admin)
+    const amount=number(p.amount)
+    check(amount>0,'El importe debe ser positivo')
+    costs.push({amount,text:field(p.text,64),time:Date.now()})
+    label='Gasto registrado'
+  } else if(action==='voidExpense'){
+    const cost=costs[number(p.team)]
+    check(admin&&cost&&!cost.void)
+    cost.void=Date.now()
+    label='Gasto anulado'
+  } else if(action==='payout'){
+    check(admin&&c.champ!==null&&c.prize&&!c.payout&&!c.tickets.some(t=>!t.response),'Revisá el campeón y los tickets abiertos')
+    c.payout={time:Date.now(),note:field(p.text,64)}
+    label='Premio registrado como entregado'
+  } else if(action==='schedule'){
+    check(admin&&!c.games.length)
+    check(c.auto||Date.parse(c.date+':00-03:00')>Date.now(),'Elegí una fecha futura')
+    c.auto=!c.auto
+    label=c.auto?'Sorteo programado':'Sorteo automático desactivado'
+  } else if(action==='leaveQueue'){
+    const i=number(p.team)
+    check(!c.games.length&&queue[i]&&(admin||queue[i].owner===user))
+    queue.splice(i,1)
+    label='Baja de la lista de espera'
+  } else if(action==='edit'){
     check(admin&&!teams.length&&!c.games.length,'Solo podés editar antes de recibir inscripciones')
-    Object.assign(c,create(p),{version:c.version,log:c.log})
+    Object.assign(c,create(p),{version:c.version,log:c.log,auto:false})
     label='Torneo actualizado'
-  } else if(action==='join'){
-    check(!mine&&!admin&&!c.games.length&&teams.length<c.size,'Inscripción no disponible')
+  } else if(action==='join'||action==='wait'){
+    const all=teams.concat(queue)
+    check(!mine&&!admin&&!queue.some(t=>t.owner===user)&&!c.games.length&&(action==='wait'?teams.length===c.size&&queue.length<c.size:teams.length<c.size),'Inscripción no disponible')
     const name=field(p.name), players=Array.from({length:5},(_,i)=>field(p['player'+i],22))
     const unique=a=>new Set(a.map(v=>v.toLowerCase())).size===a.length
-    check(unique([...teams.map(t=>t.name),name]),'Nombre de equipo ocupado')
-    check(unique([...teams.flatMap(t=>t.players),...players]),'Hay un alias repetido en la copa')
-    teams.push({name,players,owner:user,paid:!c.fee,ready:false})
-    label='Nuevo equipo · '+name
+    check(unique([...all.map(t=>t.name),name]),'Nombre de equipo ocupado')
+    check(unique([...all.flatMap(t=>t.players),...players]),'Hay un alias repetido en la copa')
+    const entry={name,players,owner:user,paid:!c.fee,ready:false}
+    if(action==='wait'){
+      queue.push(entry)
+      label='Nueva solicitud en espera'
+    }else{
+      teams.push(entry)
+      label='Nuevo equipo · '+name
+    }
   } else if(['pay','ready','remove'].includes(action)){
     const t=teams[number(p.team)]
     check(!c.games.length&&t&&(admin||t===mine))
@@ -53,9 +87,11 @@ export function apply(c,p,user) {
       check(!c.fee||!t.paid,'Primero conciliá el pago y revertí el registro')
       teams.splice(+p.team,1)
       label='Baja · '+t.name
+      if(queue.length){teams.push(queue.shift());label+=' · Entra '+teams.at(-1).name}
     }
   } else if(action==='start'){
     check(admin&&!c.games.length&&teams.length===c.size&&teams.every(t=>t.ready&&t.paid),'Faltan equipos, pagos o check-ins')
+    c.auto=false
     const seeds=teams.map((_,i)=>i)
     for(let i=seeds.length-1;i>0;i--){
       const j=randomInt(i+1); [seeds[i],seeds[j]]=[seeds[j],seeds[i]]
@@ -140,4 +176,18 @@ export function practice(){
   })
   c.log.push({time:Date.now(),label:'Práctica creada con pagos ficticios'})
   return c
+}
+
+export function scheduled(c,now=Date.now()){
+  if(!c.auto||c.games.length)return false
+  const delay=now-Date.parse(c.date+':00-03:00')
+  if(delay<0)return false
+  if(delay>=30*60000){
+    c.auto=false
+    c.log.unshift({time:now,label:'Sorteo automático vencido · se requiere inicio manual'})
+    return true
+  }
+  if(c.teams.length!==c.size||!c.teams.every(t=>t.ready&&t.paid))return false
+  apply(c,{action:'start'},'admin')
+  return true
 }

@@ -1,4 +1,4 @@
-# Overtime Esports · versión local 0.2
+# Overtime Esports · versión local 0.3
 
 Aplicación local en español argentino. Necesitás Node.js con node:sqlite (probado con Node 26.15). No usa paquetes externos. No hace falta ejecutar npm install. No hay conexión a servicios de terceros.
 
@@ -16,12 +16,22 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 
 ## Crear una copa desde cero
 
-- Con admin, entrá en Administrar y elegí Crear torneo. Indicá fecha argentina, 4 u 8 equipos, inscripción y premio en pesos enteros. Se publica en el sitio local al guardar. La fecha es informativa y el sorteo se inicia manualmente.
+- Con admin, entrá en Administrar y elegí Crear torneo. Indicá fecha argentina, 4 u 8 equipos, inscripción y premio en pesos enteros. Se publica en el sitio local al guardar. El sorteo es manual salvo que actives la programación en la ficha.
 - Con otro alias, elegí la copa, Inscribir equipo y cargá cinco alias únicos. La reserva ocupa un cupo. Repetí con otra sesión por equipo.
 - En la ficha del torneo, admin registra el pago manualmente y el capitán marca Check-in. Si la inscripción es cero, solo hace falta check-in. Para liberar una reserva paga conciliá fuera de la web, revertí el registro y recién entonces da de baja. El registro no transfiere ni devuelve dinero.
 - El sorteo exige todos los cupos confirmados. Antes de recibir la primera inscripción podés editar el torneo. No hay edición de marcadores cerrados ni eliminación de copas. Usá datos ficticios.
 
-## Novedades de la versión 0.2
+## Organización y caja · versión 0.3
+
+1. Antes del torneo, abrí su ficha con admin. Elegí Programar sorteo si querés automatizarlo. Usá una fecha futura en hora argentina. Si editás el torneo la programación se desactiva y tenés que volver a activarla. El inicio manual sigue disponible.
+2. Dejá el servidor encendido, con el reloj correcto y sin suspensión. Cada cinco segundos revisa las copas programadas. Desde la hora prevista y durante los siguientes 30 minutos sortea cuando todas las plazas tienen pago y check-in. Después queda en modo manual. No expulsa ausentes ni activa servidores de juego.
+3. Si se llena la copa, los capitanes pueden anotarse en espera sin pagar. Se admite hasta otro cupo completo en espera. La posición se ve en Avisos. Si un equipo se baja antes del sorteo, entra el primero de la lista y debe confirmar su asistencia. En copas pagas debe registrar el pago con la organización. Una baja ya paga requiere conciliar y revertir el asiento antes de retirar al equipo. Tras el sorteo se cierra la lista.
+4. En Caja del torneo, agregá los gastos de la copa en pesos enteros. Anular conserva el registro y lo excluye del cálculo. Para un servidor mensual anotá la parte asignada al torneo. El saldo descuenta el premio previsto y los gastos vigentes. No contempla impuestos ni cargos que no hayas cargado.
+5. Con campeón confirmado y sin tickets abiertos, registrá la entrega del premio una sola vez, una vez realizada por fuera. Usá una referencia interna sin datos bancarios. Exportar CSV incluye el detalle de gastos y el saldo.
+6. En Administrar elegí Crear copia o ejecutá Copia.cmd en Windows. El archivo SQLite queda en data/copias con fecha UTC y se verifica al crearlo. Hacelo antes y después de cada evento. Es una copia manual, sin cifrar, con chats y tickets. Guardala en un lugar privado y separado. No la subas al repositorio.
+7. Para recuperar, cerrá Overtime. En una carpeta nueva del proyecto sin base previa, abrí una terminal y ejecutá `node backup.mjs restore "C:\ruta\copia.sqlite"`. Después abrí Iniciar.cmd. Si ya existe data/overtime.sqlite la restauración se cancela para protegerla. No restaures archivos de desconocidos.
+
+## Funciones de la versión 0.2
 
 - Si la versión anterior sigue abierta, cerrá su consola antes de iniciar esta versión. Recargá la pestaña. Las sesiones se reinician. Conservá tu carpeta data para continuar las copas existentes.
 - En Administrar tenés el resumen de partidas, inscripciones pendientes de pago y tickets. Avisos muestra las tareas actuales según tu rol. El contador refleja tareas, no mensajes sin leer. En pantallas chicas deslizá la navegación horizontalmente.

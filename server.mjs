@@ -1,12 +1,21 @@
+import {snapshot} from './backup.mjs'
+import {dirname,join,basename} from 'node:path'
 import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,randomInt} from 'node:crypto'
 import {readFileSync,mkdirSync} from 'node:fs'
-import {apply,create,check,field,practice} from './engine.mjs'
+import {apply,create,check,field,practice,scheduled} from './engine.mjs'
 import {pathToFileURL} from 'node:url'
 
 function view(c,user){
   const admin=user==='admin'
+  c.waitCount=c.queue?.length||0
+  c.queue=(c.queue||[]).map((t,i)=>({name:t.name,position:i+1,mine:t.owner===user})).filter(t=>admin||t.mine)
+  if(!admin){
+    delete c.costs
+    delete c.payout
+    c.log=c.log.filter(e=>!e.label.startsWith('Gasto'))
+  }
   c.teams.forEach(t=>{
     t.mine=t.owner===user
     if(!admin&&!t.mine)delete t.paid
@@ -53,7 +62,7 @@ export function app(path,print=console.log){
       const session=sessions.get(key)
       const user=session?.until>Date.now()?session.user:null
       const send=o=>res.end(JSON.stringify(o))
-      if(req.method==='GET')return send({user,cups:all.all().map(row=>({id:row.id,...view(JSON.parse(row.data),user)}))})
+      if(req.method==='GET')return send({revision:3,user,cups:all.all().map(row=>({id:row.id,...view(JSON.parse(row.data),user)}))})
       check(req.method==='POST'&&req.headers.origin==='http://'+host&&req.headers['content-type']==='application/json')
       let body=''
       req.setEncoding('utf8')
@@ -79,6 +88,10 @@ export function app(path,print=console.log){
         return send({ok:true})
       }
       check(user,'Ingresá de nuevo')
+      if(p.action==='backup'){
+        check(user==='admin'&&path!==':memory:')
+        return send({file:basename(snapshot(db,join(dirname(path),'copias')))})
+      }
       if(p.action==='logout')sessions.delete(key)
       else if(p.action==='create'||p.action==='practice'){
         check(user==='admin')
@@ -99,7 +112,20 @@ export function app(path,print=console.log){
       res.end(JSON.stringify({error:err.constructor===Error&&!err.code?err.message:'Solicitud inválida'}))
     }
   })
-  server.on('close',()=>db.close())
+  const pending=db.prepare("SELECT id,data FROM cups WHERE json_extract(data,'$.auto')=1")
+  function tick(){
+    for(const row of pending.all()){
+      const c=JSON.parse(row.data)
+      if(scheduled(c)){
+        c.version++
+        db.prepare('UPDATE cups SET data=? WHERE id=?').run(JSON.stringify(c),row.id)
+      }
+    }
+  }
+  tick()
+  const timer=setInterval(tick,5000)
+  timer.unref()
+  server.on('close',()=>{clearInterval(timer);db.close()})
   return server
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

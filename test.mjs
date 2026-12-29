@@ -50,6 +50,13 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
     await post(admin,'pay',{team:i})
     await post(caps[i],'ready',{team:i})
   }
+  const reserve=await login('suplente')
+  await post(reserve,'wait',{name:'Reserva',player0:'a',player1:'b',player2:'c',player3:'d',player4:'e'})
+  assert.equal((await cup()).queue.length,0)
+  assert.equal((await cup(reserve)).queue[0].position,1)
+  await post(reserve,'leaveQueue',{team:0})
+  await post(admin,'expense',{amount:12000,text:'Alquiler'})
+  assert.equal((await cup(caps[0])).costs,undefined)
   await post(admin,'start')
   await post(admin,'start',{},400)
   const pair=(await cup()).games[0].pair
@@ -72,6 +79,7 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
     if(hash==='#admin'){
       const csv=runInNewContext("report({...c,name:'=1+1'})",context)
       assert(csv.includes('200000;150000;50000'))
+      assert(csv.includes('12000;38000;0'))
       assert(csv.includes("'=1+1"))
     }
     assert(!nodes['#app'].innerHTML.includes('<img onerror'))
@@ -104,6 +112,12 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
     }
     await post(admin,'score',{game,a:13,b:8},400)
   }
+  await post(first,'backup',{},400)
+  await post(admin,'backup')
+  await post(admin,'payout',{text:'Registro de prueba'})
+  await post(admin,'payout',{text:'Duplicado'},400)
+  assert.equal((await cup(first)).payout,undefined)
+  await render(admin,'#copa/1')
   const end=await cup()
   assert.equal(end.champ,pair[0])
   await post(admin,'create',{name:'Segunda copa',fee:0,prize:0,size:4,date:'2027-04-01T12:00'})
@@ -120,3 +134,93 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
   await post(again,'start',{id:sample.id,version:0})
 })
 
+
+import {practice,scheduled,apply} from './engine.mjs'
+test('Lista por orden, reservas sin pago y check-in obligatorio',()=>{
+  const c=practice()
+  function reserve(x){
+    apply(c,{action:'wait',name:x,player0:x,player1:x+1,player2:x+2,player3:x+3,player4:x+4},x)
+  }
+  reserve('primero')
+  reserve('segundo')
+  assert.throws(()=>reserve('primero'))
+  const admin=(action,team=0)=>apply(c,{action,team},'admin')
+  assert.throws(()=>admin('remove'))
+  admin('pay')
+  admin('remove')
+  assert.equal(c.teams[7].owner,'primero')
+  assert.equal(c.teams[7].paid,false)
+  assert.equal(c.queue[0].owner,'segundo')
+  admin('schedule')
+  const start=Date.parse(c.date+':00-03:00')
+  assert.equal(scheduled(c,start),false)
+  admin('pay',7)
+  assert.equal(scheduled(c,start),false)
+  admin('ready',7)
+  assert.equal(scheduled(c,start-1),false)
+  assert.equal(scheduled(c,start),true)
+  assert.equal(scheduled(c,start+5000),false)
+  assert.equal(c.games.length,7)
+})
+test('El sorteo vence y no elimina equipos',()=>{
+  const c=practice()
+  apply(c,{action:'schedule'},'admin')
+  assert(scheduled(c,Date.parse(c.date+':00-03:00')+1800000))
+  assert(!c.auto)
+  assert.equal(c.games.length,0)
+  assert.equal(c.teams.length,8)
+})
+test('Permisos y anulaciones de caja',()=>{
+  const c=practice()
+  const record={action:'expense',amount:1000,text:'Servidores'}
+  assert.throws(()=>apply(c,record,'cap1'))
+  assert.throws(()=>apply(c,{...record,amount:'-100'},'admin'))
+  assert.throws(()=>apply(c,{action:'payout',text:'Temprano'},'admin'))
+  apply(c,record,'admin')
+  apply(c,{action:'voidExpense',team:0},'admin')
+  assert(c.costs[0].void)
+  assert.throws(()=>apply(c,{action:'voidExpense',team:0},'admin'))
+})
+import {DatabaseSync} from 'node:sqlite'
+import {snapshot as backup,restore} from './backup.mjs'
+test('La copia permite recuperar el torneo y nunca sobrescribe una base existente',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'ot-copy-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file=join(dir,'original.sqlite')
+  const db=new DatabaseSync(file)
+  db.exec('CREATE TABLE cups (id INTEGER PRIMARY KEY,data TEXT NOT NULL)')
+  const original=practice()
+  db.prepare('INSERT INTO cups(data) VALUES(?)').run(JSON.stringify(original))
+  const reader=new DatabaseSync(file,{readOnly:true})
+  let copy
+  try{copy=backup(reader,join(dir,'copias'))}finally{reader.close();db.close()}
+  assert.throws(()=>restore(copy,file))
+  const dest=join(dir,'restaurada.sqlite')
+  assert.equal(restore(copy,dest),1)
+  const recovered=new DatabaseSync(dest)
+  try{assert.deepEqual(JSON.parse(recovered.prepare('SELECT data FROM cups').get().data),original)}finally{recovered.close()}
+})
+
+test('Al reiniciar en horario, el servidor sortea una sola vez',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'ot-auto-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file=join(dir,'copas.sqlite')
+  const c=practice()
+  c.auto=true
+  c.date=new Date(Date.now()-3*3600000).toISOString().slice(0,16)
+  const db=new DatabaseSync(file)
+  db.exec('CREATE TABLE cups (id INTEGER PRIMARY KEY,data TEXT NOT NULL)')
+  db.prepare('INSERT INTO cups(data) VALUES(?)').run(JSON.stringify(c))
+  db.close()
+  for(let i=0;i<2;i++){
+    const s=app(file)
+    s.listen(0,'127.0.0.1')
+    await once(s,'listening')
+    try{
+      const state=await (await fetch('http://127.0.0.1:'+s.address().port+'/api')).json()
+      assert.equal(state.revision,3)
+      assert.equal(state.cups[0].games.length,7)
+      assert.equal(state.cups[0].version,1)
+    }finally{s.close();await once(s,'close')}
+  }
+})

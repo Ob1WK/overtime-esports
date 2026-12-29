@@ -35,6 +35,10 @@ async function refresh(poll=false){
   try{
     const next=await api()
     if(request!==serial)return
+    if(next.revision!==3){
+      $('#app').innerHTML=panel('Actualización disponible','Cerrá la consola anterior de Overtime y ejecutá Iniciar.cmd desde la carpeta actualizada. Después recargá esta página.')
+      return
+    }
     if(poll&&JSON.stringify(next)===JSON.stringify(state))return
     if(poll&&(modal.open||busy||document.activeElement.matches('input:not(#chat),select')))return
     const draft=$('#chat')?.value, typing=document.activeElement.id==='chat', caret=$('#chat')?.selectionStart
@@ -70,7 +74,7 @@ function cup(){
     (open&&(admin||t.mine)?(admin&&c.fee?btn(t.paid?'Revertir pago':'Registrar pago','pay',i):'')+(t.paid?btn(t.ready?'Anular check-in':'Check-in','ready',i):'')+(!c.fee||!t.paid?btn('Dar de baja','remove',i):''):''))).join('')
   const amount=c.teams.filter(t=>t.paid).length*c.fee
   return `<div class="cap">${date(c)} · ${status(c)}</div><h1>${esc(c.name)}</h1><div class="actions">${actions}</div>`+summary()+
-    (admin?panel('Caja manual · ARS',metrics([['Ingresos anotados',money(amount)],['Premio previsto',money(c.prize)],['Saldo antes de gastos',money(amount-c.prize)],['Check-in',c.teams.filter(t=>t.ready).length+'/'+c.size]])+'<small>Registrar o revertir un pago solo modifica el libro local. No mueve dinero.</small>'):'')+
+    enrollment()+ (admin?finance(amount):'')+
     section('Equipos')+panel('Planteles · primer alias como capitán',list||'<p>Todavía no hay equipos inscriptos.</p>')+
     section('Reglas de juego')+panel('Eliminación directa · un mapa','<p>Al completar los pagos y el check-in, la organización sortea los cruces. Los capitanes vetan de a un mapa por turno. Empieza el primer equipo del cruce. Se juega el mapa restante con MR12 y prórrogas MR3.</p>'+c.maps.map(tag).join(' '))+
     tickets()+section('Actividad')+panel('Últimos movimientos',c.log.slice(0,20).map(e=>row(esc(e.label),time(e.time))).join('')||'Sin actividad')
@@ -151,6 +155,7 @@ async function submit(action,values={}){
   busy=true
   try{
     const result=await api({id:c.id,version:c.version,game:index,...values,action})
+    if(action==='backup'){popup('Copia verificada','<p>Se guardó en la carpeta de datos del servidor.</p><code>data/copias/'+esc(result.file)+'</code>');return}
     if(action==='code'){
       loginName=values.user
       popup('Código local','<p>Leé el código de seis dígitos en la ventana que inició Overtime. Vence en 5 minutos.</p>'+form('login',input('Código','code','text','',6),'Entrar'))
@@ -178,6 +183,10 @@ document.addEventListener('click',e=>{
   if(!b)return
   const {do:a,id}=b.dataset
   payload={}
+  if(['voidExpense','leaveQueue','schedule'].includes(a)&&!confirm(b.textContent+' · '+c.name+' ¿Confirmás?'))return
+  if(a==='expense')return popup('Agregar gasto',form(a,input('Concepto','text','text','',64)+input('Importe en pesos','amount','number'),'Registrar gasto'))
+  if(a==='payout')return popup('Confirmar entrega','<p>Registrá únicamente un premio ya entregado a '+team(c.champ)+' por '+money(c.prize)+'. No se transfiere dinero. El registro queda bloqueado.</p>'+form(a,input('Referencia interna sin datos bancarios','text','text','',64),'Ya entregué el premio'))
+  if(a==='backup'&&!confirm('Se guardará una copia completa de la base, incluidos chats y tickets, en el disco del servidor. ¿Continuar?'))return
   if(a==='csv'&&admin)return downloadReport()
   if(a==='practice'&&!confirm('Crear una copa nueva con 8 equipos y pagos ficticios. ¿Continuar?'))return
   if(a==='access')return popup('Acceso local','<p>Usá <b>admin</b> para organizar o un alias distinto para cada capitán. Solo para desarrollo en esta computadora.</p>'+form('code',input('Usuario','user','text','',24),'Solicitar código'))
@@ -186,7 +195,7 @@ document.addEventListener('click',e=>{
     $('#form select').value=c.size;return
   }
   if(a==='create')return popup('Crear torneo',form(a,input('Nombre','name','text','Open Cup',48)+input('Fecha y hora argentina','date','datetime-local')+'<label>Equipos<select name="size"><option>8</option><option>4</option></select></label>'+input('Inscripción ARS','fee','number',25000)+input('Premio ARS','prize','number',150000),'Publicar localmente'))
-  if(a==='join')return popup('Inscribir equipo',form(a,input('Equipo','name')+Array.from({length:5},(_,i)=>input(i?'Jugador '+(i+1):'Capitán','player'+i,'text',i?'':user,22)).join(''),'Reservar lugar'))
+  if(a==='join'||a==='wait')return popup(a==='wait'?'Lista de espera':'Inscribir equipo',form(a,input('Equipo','name')+Array.from({length:5},(_,i)=>input(i?'Jugador '+(i+1):'Capitán','player'+i,'text',i?'':user,22)).join(''),a==='wait'?'Anotarme sin pagar':'Reservar lugar'))
   if(a==='resolve'||a==='ticket'){
     payload={ticket:id}
     return popup(b.textContent,form(a,input('Mensaje','text','text','',400),'Enviar'))
@@ -210,6 +219,8 @@ function feed(){
   for(const o of state.cups){
     const mine=o.teams.findIndex(t=>t.mine)
     const add=(title,desc,path='copa/'+o.id)=>alerts.push({title,desc:o.name+' · '+desc,path})
+    if(!o.games.length&&o.queue?.some(t=>t.mine))add('Lista de espera','Posición '+o.queue.find(t=>t.mine).position)
+    if(admin&&o.champ!==null&&o.prize&&!o.payout)add('Premio pendiente de registro',money(o.prize))
     for(const t of o.tickets){
       if(!t.response||!admin)add(t.response?'Ticket respondido':'Ticket pendiente',t.actor+' · '+(t.response||t.text),'sala/'+o.id+'/'+t.game)
     }
@@ -218,7 +229,7 @@ function feed(){
       if(due.length)add('Pago pendiente',due.map(t=>t.name).join(', '))
       const missing=o.teams.filter(t=>(admin||t.mine)&&t.paid&&!t.ready)
       if(missing.length)add('Falta check-in',missing.map(t=>t.name).join(', '))
-      if(admin&&o.teams.length===o.size&&o.teams.every(t=>t.ready))add('Todo listo para sortear',o.size+' equipos presentes')
+      if(admin&&o.teams.length===o.size&&o.teams.every(t=>t.ready))add(o.auto?'Sorteo programado':'Todo listo para sortear',o.auto?date(o):o.size+' equipos presentes')
     }
     o.games.forEach((g,i)=>{
       if(!ready(g)||g.score||(!admin&&!g.pair.includes(mine)))return
@@ -239,7 +250,7 @@ function dashboard(){
   const games=cups.flatMap(o=>o.games).filter(g=>ready(g)&&!g.score)
   const unpaid=cups.flatMap(o=>o.teams).filter(t=>!t.paid)
   const tickets=cups.flatMap(o=>o.tickets).filter(t=>!t.response)
-  return '<div class="cap">Organización / CS2</div><div class="spread"><h2>Administración</h2><div class="actions">'+btn('Crear torneo','create','','primary')+btn('Cargar copa de práctica','practice')+'</div></div>'+
+  return '<div class="cap">Organización / CS2</div><div class="spread"><h2>Administración</h2><div class="actions">'+btn('Crear torneo','create','','primary')+btn('Cargar copa de práctica','practice')+' '+btn('Crear copia','backup')+'</div></div>'+
   metrics([['Copas en juego',cups.filter(o=>o.games.length&&o.champ===null).length],['Salas abiertas',games.length],['Pagos pendientes',unpaid.length],['Tickets abiertos',tickets.length]])+
   inbox()+section('Gestionar torneos')+cards()
 }
@@ -256,6 +267,9 @@ function report(o){
   const name=i=>o.teams[i]?.name||''
   o.games.forEach((g,i)=>rows.push([i+1,...g.pair.map(name),g.map||'',g.score?.[0]??'',g.score?.[1]??'',name(g.winner),
     g.score?'Finalizada':g.paused?'Pausada':!ready(g)?'En espera':g.map?'Mapa elegido':'Veto']))
+  rows.push([],['Gasto','Importe ARS','Estado'])
+  for(const cost of o.costs||[])rows.push([cost.text,cost.amount,cost.void?'Anulado':'Vigente'])
+  rows.push([],['Gastos vigentes','Resultado tras premio y gastos','Premio entregado','Referencia'],[expenses(o),total-o.prize-expenses(o),o.payout?o.prize:0,o.payout?.note||''])
   function cell(v){
     if(typeof v==='number')return String(v)
     const value=String(v).replace(/[\u0000-\u001f]/g,' ')
@@ -270,4 +284,33 @@ function downloadReport(){
   a.download='Overtime-copa-'+c.id+'.csv'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+
+function enrollment(){
+  if(c.games.length)return ''
+  const queue=c.queue||[]
+  const waiting=queue.some(t=>t.mine)
+  const full=c.teams.length===c.size
+  const register=full&&!admin&&!waiting&&!c.teams.some(t=>t.mine)&&c.waitCount<c.size
+  const details=queue.map(t=>row('#'+t.position+' · '+esc(t.name),btn(t.mine?'Salir de la lista':'Quitar de la lista','leaveQueue',t.position-1))).join('')
+  const schedule=admin||c.auto?panel('Inicio del torneo',
+    '<p>'+date(c)+' · '+(c.auto?'Sorteo automático activado. El servidor espera hasta 30 minutos por los pagos y el check-in.':'Sorteo manual. Podés programarlo para la hora del torneo con todos los equipos confirmados.')+'</p>'+
+    (admin?btn(c.auto?'Desactivar sorteo automático':'Programar sorteo','schedule'):'')):''
+  const wait=full?panel('Lista de espera · '+c.waitCount+' / '+c.size,
+    '<p>Si se libera un lugar antes del sorteo, entra el primer equipo de la lista. No pagues hasta tener un cupo.</p>'+details+
+    (register?btn('Sumarme a la lista de espera',user?'wait':'access','','primary'):'')):''
+  return schedule+wait
+}
+function expenses(o){
+  return (o.costs||[]).reduce((sum,e)=>sum+(e.void?0:e.amount),0)
+}
+function finance(amount){
+  const spent=expenses(c)
+  const net=amount-spent-c.prize
+  const costs=(c.costs||[]).map((e,i)=>row(esc(e.text)+' · '+money(e.amount),e.void?tag('Anulado'):btn('Anular gasto','voidExpense',i))).join('')
+  const payout=!c.prize?'Sin premio en efectivo':c.payout?'Entregado a '+team(c.champ)+' · '+esc(c.payout.note):c.champ===null?'Pendiente de campeón':btn('Registrar premio entregado','payout')
+  return panel('Caja del torneo · ARS',
+    metrics([['Inscripciones cobradas',money(amount)],['Premio previsto',money(c.prize)],['Gastos registrados',money(spent)],['Saldo tras premio y gastos',money(net)]])+
+    '<p>El saldo descuenta el premio una sola vez, incluso si todavía no lo entregaste. Estos registros no mueven dinero.</p>'+
+    row('Premio · '+money(c.prize),payout)+row('Gastos',btn('Agregar gasto','expense'))+costs)
 }
