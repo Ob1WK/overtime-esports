@@ -41,3 +41,20 @@ form.row input{flex:1}#toast{position:fixed;bottom:22px;left:50%;transform:trans
 .maps button{flex:1;min-width:105px;padding:16px}.error{color:#ff946a}
 @media(max-width:900px){header .row{flex-wrap:wrap;padding-top:14px;gap:6px}nav{order:3;width:100%;gap:20px}nav a{padding:12px 0}.columns{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:560px){.hero{padding:26px 18px;background-position:60% center}.hero img{width:70%}.brand img+img{width:100px}.brand img{width:32px}.metrics div{padding:12px}.metrics b{font-size:18px}.panel{padding:15px}#account button{max-width:155px;overflow:hidden;text-overflow:ellipsis}.hero .btn,.hero button{padding:10px}.spread{gap:8px}}
+.panel.versus{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;text-align:center;background:linear-gradient(105deg,#23160f,#111 40%,#111 60%,#23160f);border-block:1px solid #613119;padding:32px 12px}
+.versus h2{margin:0;font-size:clamp(17px,3vw,34px)}
+.versus strong{font:900 22px Consolas,monospace}
+.controls{margin-bottom:12px}.controls button{width:100%;background:#191919}
+.panel+.panel{margin-top:12px}.round .game{margin:0}
+.game.playable{border-left:3px solid var(--accent)}.game.playable:hover{background:#211710;border-color:var(--accent)}.waiting{color:#aaa;background:#101010}
+.maps button{background:linear-gradient(135deg,#30221a,#1b1b1b);border-color:#514036}
+.maps button:hover{border-color:#ff641a;background:#44220f}
+#app>.cap:first-child{display:inline-block;margin-bottom:9px}
+#app>.spread h2{margin:0}
+#app>.spread+.metrics{margin-top:24px}
+#app .panel .item:first-of-type{margin-top:12px}
+.chat:empty:after{content:'Todavía no hay mensajes. Usá el chat para coordinar con tu rival.';display:block;padding:16px;color:#bcbcbc;background:#0b0b0b;border-radius:6px}
+#toast{background:#212121;color:white;border:1px solid #464646;border-left:4px solid var(--accent);box-shadow:0 5px 20px #0008;width:max-content;max-width:90%}
+.hero h1{max-width:70%;margin-block:22px}
+@media(max-width:1100px){header .row{flex-wrap:wrap;padding-top:14px;gap:6px}nav{order:3;width:100%;gap:22px}nav a{padding:12px 0}}
+@media(max-width:640px){.panel.versus{gap:8px}.versus strong{font-size:15px}.panel .spread.item>div{min-width:0}.actions .btn,.actions button{font-size:13px;padding:9px}.metrics div{min-width:0;overflow-wrap:anywhere}.maps button{min-width:92px}.hero h1{max-width:100%}.bracket{scroll-snap-type:x mandatory}.round{scroll-snap-align:start;min-width:83%}nav{gap:17px;font-size:14px}}

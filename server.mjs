@@ -13,6 +13,11 @@ function view(c,user){
     delete t.owner
   })
   c.games.forEach(g=>{
+    if(!admin&&g.reports){
+      const side=g.pair.findIndex(i=>c.teams[i]?.mine)
+      if(side!==-1)g.myReport=g.reports[side]
+      delete g.reports
+    }
     if(!admin&&!g.pair.some(i=>c.teams[i]?.mine))delete g.chat
   })
   c.tickets=c.tickets.map((t,id)=>({...t,id})).filter(t=>admin||t.owner===user)
@@ -43,7 +48,8 @@ export function app(path,print=console.log){
       }
       res.setHeader('Content-Type','application/json')
       check(req.url==='/api')
-      const key=req.headers.cookie?.match(/(?:^|; )ot=([a-f0-9]+)/)?.[1]
+      const cookie='ot'+server.address().port+'='
+      const key=req.headers.cookie?.split('; ').find(x=>x.startsWith(cookie))?.slice(cookie.length)
       const session=sessions.get(key)
       const user=session?.until>Date.now()?session.user:null
       const send=o=>res.end(JSON.stringify(o))
@@ -69,7 +75,7 @@ export function app(path,print=console.log){
         const token=randomBytes(32).toString('hex')
         sessions.delete(key)
         sessions.set(token,{user:name,until:Date.now()+43200000})
-        res.setHeader('Set-Cookie','ot='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200')
+        res.setHeader('Set-Cookie',cookie+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200')
         return send({ok:true})
       }
       check(user,'Ingresá de nuevo')
@@ -82,9 +88,9 @@ export function app(path,print=console.log){
         const row=db.prepare('SELECT data FROM cups WHERE id=?').get(+p.id)
         check(row,'Torneo inexistente')
         const c=JSON.parse(row.data)
-        check(p.version===c.version,'La copa cambió. Revisá el estado y volvé a intentar.')
+        check(['chat','report'].includes(p.action)||p.version===c.version,'La copa cambió. Revisá el estado y volvé a intentar.')
         apply(c,p,user)
-        c.version++
+        if(p.action!=='chat')c.version++
         db.prepare('UPDATE cups SET data=? WHERE id=?').run(JSON.stringify(c),+p.id)
       }
       send({ok:true})
@@ -96,8 +102,12 @@ export function app(path,print=console.log){
   server.on('close',()=>db.close())
   return server
 }
-if(import.meta.url===pathToFileURL(process.argv[1]).href){
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   mkdirSync('data',{recursive:true})
-  app('data/overtime.sqlite').listen(4317,'127.0.0.1',()=>console.log('Overtime • http://127.0.0.1:4317 • Dejá abierta esta ventana para ver los códigos de acceso.'))
+  app('data/overtime.sqlite').on('error',err=>{
+    if(err.code!=='EADDRINUSE')throw err
+    console.error('El puerto 4317 ya está ocupado. Si Overtime está abierto, cerrá su consola antes de reiniciar.')
+    process.exitCode=1
+  }).listen(4317,'127.0.0.1',()=>console.log('Overtime • http://127.0.0.1:4317 • Dejá abierta esta ventana para ver los códigos de acceso.'))
 }
 

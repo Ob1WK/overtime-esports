@@ -23,7 +23,11 @@ export function apply(c,p,user) {
   const admin=user==='admin', action=p.action
   const teams=c.teams, mine=teams.find(t=>t.owner===user)
   let label=''
-  if(action==='join'){
+  if(action==='edit'){
+    check(admin&&!teams.length&&!c.games.length,'Solo podés editar antes de recibir inscripciones')
+    Object.assign(c,create(p),{version:c.version,log:c.log})
+    label='Torneo actualizado'
+  } else if(action==='join'){
     check(!mine&&!admin&&!c.games.length&&teams.length<c.size,'Inscripción no disponible')
     const name=field(p.name), players=Array.from({length:5},(_,i)=>field(p['player'+i],22))
     const unique=a=>new Set(a.map(v=>v.toLowerCase())).size===a.length
@@ -78,17 +82,41 @@ export function apply(c,p,user) {
       label='Ticket abierto'
     } else {
       check(!g.score)
-      if(action==='ban'){
+      if(action==='pause'){
+        check(admin)
+        g.paused=!g.paused
+        label=g.paused?'Partida pausada':'Partida reanudada'
+      } else if(action==='ban'){
+        check(!g.paused,'Partida pausada')
         const t=teams[g.pair[g.bans.length%2]]
         check((admin||mine===t)&&g.bans.length<6&&c.maps.includes(p.map)&&!g.bans.includes(p.map),'Mapa o turno inválido')
         g.bans.push(p.map)
         if(g.bans.length===6)g.map=c.maps.find(m=>!g.bans.includes(m))
         label=actor+' · veto de '+p.map+' por '+t.name
       } else {
-        check(action==='score'&&admin&&g.map)
+        check(!g.paused,'Partida pausada')
+        check(g.map&&(action==='score'&&admin||action==='report'&&!admin&&!g.disputed))
         check(!c.tickets.some(t=>t.game===id&&!t.response),'Resolvé los tickets de la sala primero')
         const a=number(p.a,100),b=number(p.b,100),hi=Math.max(a,b),lo=Math.min(a,b)
         check(hi===13&&lo<=11||hi>=16&&(hi-16)%3===0&&lo>=hi-4&&lo<=hi-2,'Resultado incompatible con MR12 y prórrogas MR3')
+        if(action==='report'){
+          const side=g.pair.indexOf(teams.indexOf(mine))
+          g.reports??=[null,null]
+          check(!g.reports[side],'Ya informaste el marcador')
+          g.reports[side]=[a,b]
+          const rival=g.reports[1-side]
+          if(!rival){
+            c.log.unshift({time:Date.now(),label:'Partida '+(id+1)+' · '+actor+' informó el resultado'})
+            return
+          }
+          if(rival[0]!==a||rival[1]!==b){
+            g.disputed=true
+            c.tickets.push({game:id,actor:'Sistema',owner:'admin',text:'Marcadores distintos. Revisá las pruebas antes de cargar el resultado oficial.',response:''})
+            c.log.unshift({time:Date.now(),label:'Partida '+(id+1)+' · Marcador en revisión'})
+            return
+          }
+        }
+        g.source=admin?'Organización':'Ambos capitanes'
         g.score=[a,b]
         g.winner=g.pair[a>b?0:1]
         const next=c.games[c.size/2+Math.floor(id/2)]

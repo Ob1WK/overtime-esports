@@ -1,4 +1,4 @@
-# Overtime Esports · versión local 0.1
+# Overtime Esports · versión local 0.2
 
 Aplicación local en español argentino. Necesitás Node.js con node:sqlite (probado con Node 26.15). No usa paquetes externos. No hace falta ejecutar npm install. No hay conexión a servicios de terceros.
 
@@ -19,7 +19,16 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 - Con admin, entrá en Administrar y elegí Crear torneo. Indicá fecha argentina, 4 u 8 equipos, inscripción y premio en pesos enteros. Se publica en el sitio local al guardar. La fecha es informativa y el sorteo se inicia manualmente.
 - Con otro alias, elegí la copa, Inscribir equipo y cargá cinco alias únicos. La reserva ocupa un cupo. Repetí con otra sesión por equipo.
 - En la ficha del torneo, admin registra el pago manualmente y el capitán marca Check-in. Si la inscripción es cero, solo hace falta check-in. Para liberar una reserva paga conciliá fuera de la web, revertí el registro y recién entonces da de baja. El registro no transfiere ni devuelve dinero.
-- El sorteo exige todos los cupos confirmados. No hay edición de marcadores cerrados ni eliminación de copas. Usá datos ficticios.
+- El sorteo exige todos los cupos confirmados. Antes de recibir la primera inscripción podés editar el torneo. No hay edición de marcadores cerrados ni eliminación de copas. Usá datos ficticios.
+
+## Novedades de la versión 0.2
+
+- Si la versión anterior sigue abierta, cerrá su consola antes de iniciar esta versión. Recargá la pestaña. Las sesiones se reinician. Conservá tu carpeta data para continuar las copas existentes.
+- En Administrar tenés el resumen de partidas, inscripciones pendientes de pago y tickets. Avisos muestra las tareas actuales según tu rol. El contador refleja tareas, no mensajes sin leer. En pantallas chicas deslizá la navegación horizontalmente.
+- En la ficha de cada copa, Exportar CSV descarga inscripciones, pagos registrados, saldo y resultados. Abrilo con separador de punto y coma y codificación UTF-8. No es una copia restaurable.
+- Desde la sala podés pausar el veto y la carga de resultados. El chat sigue disponible. La pausa es interna de Overtime y no ejecuta comandos de CS2.
+- Para probar la confirmación conjunta, terminá el veto e ingresá con el alias de cada capitán, por turnos o en ventanas con sesiones independientes. Cada uno informa las rondas de ambos equipos en el orden que muestra la sala. No se muestra el marcador rival antes de confirmar. Si coinciden y no hay tickets abiertos, el ganador avanza. Si difieren se abre un ticket automático. Como admin, revisá ambas declaraciones y las pruebas, respondé al ticket y cargá el marcador oficial. No hay verificación externa de estos resultados.
+- Toda la información de las copas de práctica es ficticia. Los totales del panel incluyen prácticas. Para evitar mezclarlas con eventos propios, probá con una base separada.
 
 ## Alcance técnico
 
