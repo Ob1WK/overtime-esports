@@ -175,7 +175,7 @@ function cup(){
     (open&&(admin||t.mine)?(admin&&due(c,t)?btn(t.paid?'Revertir pago':'Registrar pago','pay',i):'')+(t.paid?btn(t.ready?'Anular check-in':'Check-in','ready',i):'')+(!due(c,t)||!t.paid?btn('Dar de baja','remove',i):''):''))).join('')
   const amount=balance(c).income
   return `<section class="identity">${flag(status(c))}<h1>${esc(c.name)}</h1><p>${date(c)} · Counter-Strike 2</p><div class="actions">${actions}</div></section>`+summary()+
-    (admin?'<div class="tools actions">'+icon('admin')+(c.teams.length?'':btn('Editar torneo','edit')+btn('Configurar reglamento','rules'))+btn('Repetir torneo','series')+btn('Exportar CSV','csv')+'</div>':'')+competition()+enrollment()+ (admin?finance(amount)+promos():'')+
+    (admin?'<div class="tools actions">'+icon('admin')+(c.teams.length?'':btn('Editar torneo','edit')+btn('Configurar reglamento','rules'))+btn('Repetir torneo','series')+btn('Exportar CSV','csv')+btn('Eliminar torneo','deleteCup',c.id,'danger')+'</div>':'')+competition()+enrollment()+ (admin?finance(amount)+promos():'')+
     section('Equipos')+panel('Planteles · primer alias como capitán',list||'<p>Todavía no hay equipos inscriptos.</p>')+
     section('Reglas de juego')+panel('Eliminación directa · un mapa','<p>Al completar los pagos y el check-in, la organización sortea los cruces. Los capitanes vetan de a un mapa por turno. Empieza el primer equipo del cruce. Se juega el mapa restante con MR12 y prórrogas MR3.</p>'+c.maps.map(tag).join(' '))+
     tickets()+section('Actividad')+panel('Últimos movimientos',c.log.slice(0,20).map(e=>row(esc(e.label),time(e.time))).join('')||'Sin actividad')
@@ -283,6 +283,7 @@ function render(){
   page=parts[0]||'inicio';index=Number(parts[2]);tab=Number(parts[3])
   c=state.cups.find(o=>o.id===Number(parts[1]))||state.cups[0]
   if(page==='inicio')c=featured()
+  if(!c)c={id:0,version:0,games:[],teams:[]}
   if(!user){
     $('#nav').innerHTML='<a href="/inicio">Volver a la web</a>'
     $('#context').textContent='Mi panel'
@@ -290,6 +291,12 @@ function render(){
     $('#app').innerHTML='<section class="panel"><h1>Mi panel</h1><p>Ingresá para ver tus estadísticas, administrar tu equipo y jugar.</p><div class="actions">'+btn('Ingresar','access','','primary')+btn('Crear cuenta','signup')+'<a href="/jugadores">Ver ranking público →</a></div></section>'
     return
   }
+  if(['copa','cuadro','sala','jugadores','plantel'].includes(page)&&Number(parts[1])&&Number(parts[1])!==c.id){
+    shell()
+    $('#app').innerHTML=panel('Torneo no disponible',link(admin?'Administrar torneos':'Ver torneos',(admin?'admin/':'torneos/')+c.id))
+    return
+  }
+  if(!c.id&&['inicio','copa','cuadro','sala','jugadores','plantel'].includes(page))page=admin?'admin':person()?'perfil':'torneos'
   if(!admin){
     if(page==='sala'&&c.games[index]?.score&&!c.games[index].pair.some(n=>c.teams[n]?.mine||c.teams[n]?.ids?.includes(user)))return location.replace('/torneos#partida/'+c.id+'/'+index)
     if(page==='perfil'&&parts[2]&&parts[2]!==user)return location.replace('/jugadores#'+parts.join('/'))
@@ -323,6 +330,11 @@ async function submit(action,values={}){
     modal.close()
     if(action==='login'||action==='register')$('#form').replaceChildren()
     await refresh()
+    if(action==='deleteCup'){
+      location.hash='admin/'+(state.cups[0]?.id||0)+'/calendar'
+      toast('Torneo eliminado. Rankings actualizados.')
+      return
+    }
     if(action==='series'){location.hash='admin/'+c.id+'/calendar';toast(result.ids.length+(result.ids.length===1?' fecha creada':' fechas creadas'));return}
     if(action==='create'||action==='practice')location.hash='copa/'+result.id
     if(action==='start')location.hash='cuadro/'+c.id
@@ -355,6 +367,20 @@ document.addEventListener('click',e=>{
   if(a==='reopen')return submit(a,{ticket:id})
   if(a==='expense')return popup('Agregar gasto',form(a,input('Concepto','text','text','',64)+input('Importe en pesos','amount','number'),'Registrar gasto'))
   if(a==='payout')return popup('Confirmar entrega','<p>Registrá únicamente un premio ya entregado a '+team(c.champ)+' por '+money(c.prize)+'. No se transfiere dinero. El registro queda bloqueado.</p>'+form(a,input('Referencia interna sin datos bancarios','text','text','',64),'Ya entregué el premio'))
+  if(a==='deleteCup'&&admin){
+    const target=state.cups.find(o=>o.id===Number(id))
+    if(!target)return
+    payload={id:target.id,version:target.version}
+    const results=target.games.filter(g=>g.score).length
+    const stats=target.games.filter(g=>g.stats).length
+    popup('Eliminar torneo','<h3>'+esc(target.name)+' · #'+target.id+'</h3><p>'+date(target)+' · '+target.teams.length+' equipos · '+results+' resultados · '+stats+' partidas con estadísticas</p>'+
+      '<p>Se borrarán las inscripciones, partidas, estadísticas, chats, tickets y registros financieros de este torneo. Los rankings se recalcularán. Los perfiles y clubes se conservan.</p>'+
+      '<p>No se puede deshacer. No se realizan reembolsos.</p>'+
+      form('deleteCup',input('Escribí ELIMINAR '+target.id+' para confirmar','confirmation','text','',40),'Eliminar definitivamente')+
+      '<br>'+btn('Cancelar','cancelDelete'))
+    return
+  }
+  if(a==='cancelDelete')return modal.close()
   if(a==='backup'&&!confirm('Se guardará una copia completa de la base, incluidos chats y tickets, en el disco del servidor. ¿Continuar?'))return
   if(a==='csv'&&admin)return downloadReport()
   if(a==='practice'&&!confirm('Crear una copa nueva con 8 equipos y pagos ficticios. ¿Continuar?'))return
@@ -466,7 +492,7 @@ function dashboard(){
   const tickets=cups.flatMap(o=>o.tickets).filter(t=>!t.response)
   return '<div class="cap">Organización / CS2</div><div class="spread"><h2>Administración</h2><div class="actions">'+btn('Crear torneo','create','','primary')+btn('Cargar copa de práctica','practice')+' '+btn('Crear copia','backup')+'</div></div>'+
   metrics([['Copas en juego',cups.filter(o=>o.games.length&&o.champ===null).length],['Salas abiertas',games.length],['Pagos pendientes',unpaid.length],['Tickets abiertos',tickets.length]])+
-  '<div class="desk">'+inbox()+panel('Próximas copas',cups.filter(o=>!o.games.length).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,4).map(o=>'<a class="agenda" href="#copa/'+o.id+'"><div class="spread"><b>'+esc(o.name)+'</b>'+icon('arrow')+'</div><small>'+date(o)+'</small><progress max="'+o.size+'" value="'+o.teams.length+'"></progress><small>'+o.teams.length+' de '+o.size+' equipos</small></a>').join('')||'<p>No hay fechas pendientes.</p>')+'</div>'+section('Gestionar torneos')+cards()
+  '<div class="desk">'+inbox()+panel('Próximas copas',cups.filter(o=>!o.games.length).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,4).map(o=>'<a class="agenda" href="#copa/'+o.id+'"><div class="spread"><b>'+esc(o.name)+'</b>'+icon('arrow')+'</div><small>'+date(o)+'</small><progress max="'+o.size+'" value="'+o.teams.length+'"></progress><small>'+o.teams.length+' de '+o.size+' equipos</small></a>').join('')||'<p>No hay fechas pendientes.</p>')+'</div>'+section('Gestionar torneos')+link('Gestionar o eliminar torneos →','admin/'+c.id+'/calendar')+(cups.length?cards():'<p>No hay torneos. Creá uno para empezar.</p>')
 }
 function report(o){
   const rows=[['Copa','Fecha ART','Equipo','Capitán','Check-in','Pago','Ingreso ARS','Descuento ARS','Cupón']]
@@ -775,7 +801,7 @@ function office(){
   const top='<div class="actions office">'+tabs.map(([id,title])=>link(title,'admin/'+c.id+'/'+id,'btn '+(key===id?'primary':''))).join('')+'</div>'
   const cups=state.cups
   if(key==='finance')return top+monthPage()
-  if(key==='calendar')return top+section('Calendario')+'<p>Entrá a una copa y elegí Repetir torneo para generar nuevas fechas.</p>'+panel('Hora argentina',cups.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(o=>row('<b>'+esc(isPractice(o)?o.name.replace(/ · Práctica$/,''):o.name)+'</b> '+(isPractice(o)?tag('Práctica'):'')+'<br>'+date(o),tag(status(o))+link('Gestionar','copa/'+o.id))).join(''))
+  if(key==='calendar')return top+section('Calendario')+'<p>Entrá a una copa y elegí Repetir torneo para generar nuevas fechas.</p>'+panel('Hora argentina',cups.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(o=>row('<b>'+esc(isPractice(o)?o.name.replace(/ · Práctica$/,''):o.name)+'</b> '+(isPractice(o)?tag('Práctica'):'')+'<br>'+date(o),tag(status(o))+link('Gestionar','copa/'+o.id)+btn('Eliminar torneo','deleteCup',o.id,'danger'))).join(''))
   if(key==='users'){
     return top+section('Comunidad')+'<input id="searchPeople" placeholder="Buscar por alias, correo o equipo" aria-label="Buscar miembros">'+
       metrics([['Perfiles',state.people.length],['Equipos',state.clubs.length],['Planteles completos',state.clubs.filter(t=>t.members.length-t.bench.length===5).length],['Suspendidos',new Set(state.penalties.filter(x=>!x.revoked&&x.until>Date.now()).map(x=>x.id)).size]])+
@@ -786,7 +812,7 @@ function office(){
     return top+section('Soporte')+[false,true].map(done=>panel(done?'Resueltos':'Abiertos',all.filter(x=>!!x.t.response===done).map(({o,t})=>row('<b>'+esc(o.name)+' · #'+(t.id+1)+' · '+esc(t.actor)+'</b><p>'+esc(t.text)+'</p>',link('Ver ticket','sala/'+o.id+'/'+t.game+'/ticket/'+t.id))).join('')||'Sin tickets')).join('')
   }
   if(key==='audit'){
-    const labels={stats:'Estadísticas',pay:'Pago',chat:'Mensaje',ready:'Check-in',remove:'Baja',series:'Serie',create:'Alta de torneo',practice:'Práctica',start:'Sorteo',penalty:'Sanción',revoke:'Revocación',backup:'Copia',rules:'Reglamento',reply:'Respuesta',reopen:'Reapertura',coupon:'Cupón',toggleCoupon:'Cambio de cupón',score:'Resultado',resolve:'Resolución',expense:'Gasto',voidExpense:'Anulación',payout:'Premio',edit:'Edición',pause:'Pausa',ban:'Veto',side:'Lado',schedule:'Programación',ticket:'Ticket',leaveQueue:'Lista de espera'}
+    const labels={deleteCup:'Torneo eliminado',stats:'Estadísticas',pay:'Pago',chat:'Mensaje',ready:'Check-in',remove:'Baja',series:'Serie',create:'Alta de torneo',practice:'Práctica',start:'Sorteo',penalty:'Sanción',revoke:'Revocación',backup:'Copia',rules:'Reglamento',reply:'Respuesta',reopen:'Reapertura',coupon:'Cupón',toggleCoupon:'Cambio de cupón',score:'Resultado',resolve:'Resolución',expense:'Gasto',voidExpense:'Anulación',payout:'Premio',edit:'Edición',pause:'Pausa',ban:'Veto',side:'Lado',schedule:'Programación',ticket:'Ticket',leaveQueue:'Lista de espera'}
     return top+section('Registro administrativo')+panel('Últimas 300 acciones de gestión',(state.audit||[]).map(x=>row('<b>'+esc(labels[x.action]||x.action)+'</b><br>'+esc(person(x.detail)?.nick||x.detail),stamp(x.time))).join('')||'Todavía no hay acciones registradas.')
   }
   return top+dashboard()

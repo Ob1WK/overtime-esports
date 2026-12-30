@@ -198,3 +198,6 @@ h1,h2,h3,.primary,.cap{font-family:Rajdhani,sans-serif;font-weight:700} :root{--
 .matchfoot>b{color:#ff772e;font-size:13px}
 .view-jugadores .weekly{margin-bottom:18px}
 @media(max-width:600px){.gameguide{padding:14px}.gameguide ol{display:grid;grid-template-columns:1fr 1fr}}
+
+button.danger,form[data-action="deleteCup"] button.primary{color:#ff9890;background:#361b1c;border:1px solid #a64240}
+button.danger:hover,form[data-action="deleteCup"] button.primary:hover{color:white;background:#ae302c}

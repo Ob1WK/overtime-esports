@@ -44,9 +44,11 @@ export function app(path){
   const audit=db.prepare('INSERT INTO audit(time,action,detail) VALUES(?,?,?)')
   const history=db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 300')
   const community=directory(db)
-  const add=db.prepare('INSERT INTO cups(data) VALUES(?)')
+  // Keep retired IDs out of new links, even after deleting the last tournament.
+  db.exec('CREATE TABLE IF NOT EXISTS retired_cups(id INTEGER PRIMARY KEY)')
+  const add=db.prepare('INSERT INTO cups(id,data) SELECT max(id)+1,? FROM (SELECT 0 AS id UNION ALL SELECT max(id) FROM cups UNION ALL SELECT max(id) FROM retired_cups)')
   const all=db.prepare('SELECT * FROM cups ORDER BY id DESC')
-  if(!all.get())add.run(JSON.stringify(create({name:'Open Cup',size:8,fee:25000,prize:150000,date:'2027-01-16T17:00'})))
+  if(!all.get()&&!db.prepare('SELECT id FROM retired_cups LIMIT 1').get())add.run(JSON.stringify(create({name:'Open Cup',size:8,fee:25000,prize:150000,date:'2027-01-16T17:00'})))
   const sessions=new Map(), authenticate=credentials(db)
   const files={'/':'index.html','/ui.js':'ui.js','/style.css':'style.css','/arena.png':'arena.png','/word.svg':'word.svg','/icon.svg':'icon.svg','/cup.svg':'cup.svg'}
   files['/panel']='index.html'
@@ -98,6 +100,23 @@ export function app(path){
       check(user,'Ingresá de nuevo')
       function record(detail=''){
         if(user==='admin')audit.run(Date.now(),p.action,String(detail))
+      }
+      if(p.action==='deleteCup'){
+        check(user==='admin','Solo la administración puede eliminar torneos.')
+        check(Number.isSafeInteger(p.id)&&p.id>0,'Torneo inválido.')
+        db.exec('BEGIN IMMEDIATE')
+        try{
+          const row=db.prepare('SELECT data FROM cups WHERE id=?').get(p.id)
+          check(row,'El torneo ya no existe.')
+          const cup=JSON.parse(row.data)
+          check(cup.version===p.version,'El torneo cambió. Cerrá esta ventana y revisalo antes de eliminarlo.')
+          check(p.confirmation==='ELIMINAR '+p.id,'Escribí ELIMINAR '+p.id+' para confirmar.')
+          db.prepare('INSERT INTO retired_cups(id) VALUES(?)').run(p.id)
+          db.prepare('DELETE FROM cups WHERE id=?').run(p.id)
+          record('#'+p.id+' · '+cup.name)
+          db.exec('COMMIT')
+        }catch(err){db.exec('ROLLBACK');throw err}
+        return send({ok:true})
       }
       if(p.action==='series'){
         check(user==='admin')

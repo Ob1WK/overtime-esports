@@ -206,6 +206,28 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
   assert.equal((await snapshot(lead)).cups[0].coupons,undefined)
   await close();await open()
   assert.equal((await snapshot()).clubs[0].members.length,5)
+  const organizer=await login('admin')
+  const player=await login('lider@example.test')
+  const beforeRemoval=await snapshot(organizer)
+  const remove=o=>({action:'deleteCup',id:o.id,version:o.version,confirmation:'ELIMINAR '+o.id})
+  const target=beforeRemoval.cups.find(o=>o.games.some(g=>g.score))
+  assert(target)
+  const removal=remove(target)
+  for(const [cookie,args] of [[player,removal],['',removal],[organizer,{...removal,confirmation:'ELIMINAR'}],[organizer,{...removal,version:-1}]]){
+    assert.equal((await request(cookie,args)).status,400)
+  }
+  assert.deepEqual((await snapshot(organizer)).cups,beforeRemoval.cups)
+  assert.equal((await request(organizer,removal)).status,200)
+  const remaining=await snapshot(organizer)
+  assert.deepEqual(remaining.cups,beforeRemoval.cups.filter(o=>o.id!==target.id))
+  assert.equal(remaining.audit[0].action,'deleteCup')
+  assert.deepEqual(remaining.clubs,beforeRemoval.clubs)
+  assert.deepEqual(remaining.people,beforeRemoval.people)
+  for(const o of remaining.cups)assert.equal((await request(organizer,remove(o))).status,200)
+  await close();await open()
+  assert.equal((await snapshot()).cups.length,0)
+  const newCup=await (await request(await login('admin'),{action:'practice'})).json()
+  assert(newCup.id>Math.max(...beforeRemoval.cups.map(o=>o.id)))
 })
 
 
