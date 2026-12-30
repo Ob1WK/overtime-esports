@@ -1,0 +1,9 @@
+.competition-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px}
+.competition{display:grid;gap:8px;align-content:end;min-height:210px;padding:24px;border:1px solid #ffffff26;border-radius:6px;background:linear-gradient(110deg,#060606fa,#090909ba),url(/web/fondo.png) center/cover;overflow-wrap:anywhere}
+.competition:hover,.competition:focus-visible{border-color:var(--orange)}
+.competition small,.competition strong{font-weight:700;letter-spacing:.05em;color:var(--orange);text-transform:uppercase}
+.competition h3{font:700 1.6rem/1.1 Rajdhani,sans-serif;text-transform:uppercase;margin:0}
+.competition p{margin:0;color:#ddd}
+.header-actions .discord-button{display:inline-flex;white-space:nowrap}
+@media(max-width:540px){.header-actions .discord-button{padding:0 8px;font-size:12px;min-height:36px}}
+@media(max-width:1280px){.topbar .header-actions{display:flex;margin-left:auto}.topbar .header-actions>a:not(.discord-button){display:none}.topbar{gap:10px}}

@@ -48,7 +48,13 @@ export function app(path,print=console.log){
   if(!all.get())add.run(JSON.stringify(create({name:'Open Cup',size:8,fee:25000,prize:150000,date:'2027-01-16T17:00'})))
   const sessions=new Map(), codes=new Map()
   const files={'/':'index.html','/ui.js':'ui.js','/style.css':'style.css','/arena.png':'arena.png','/word.svg':'word.svg','/icon.svg':'icon.svg','/cup.svg':'cup.svg'}
-  const mime={html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml'}
+  files['/panel']='index.html'
+  files['/']='web/inicio.html'
+  for(const page of ['inicio','torneos','ganadores','legales','sponsorea']){
+    files['/'+page]=files['/'+page+'/']='web/'+(page==='sponsorea'?'sponsor':page)+'.html'
+  }
+  for(const asset of ["fondo.png","font0.ttf","font1.ttf","font2.ttf","font3.ttf","font4.ttf","font5.ttf","fonts.css","logo.svg","mark.svg","site.css","sponsor.css","text.svg","feed.css","feed.js"])files['/web/'+asset]='web/'+asset
+  const mime={ttf:'font/ttf',html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml'}
   const server=http.createServer(async(req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
