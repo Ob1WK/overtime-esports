@@ -46,7 +46,7 @@ const sections=['hero-section','ally-strip','tournament-strip','dashboard-grid',
 export function editorial(db){
   db.exec("CREATE TABLE IF NOT EXISTS site(id INTEGER PRIMARY KEY,rev INTEGER,draft TEXT,live TEXT,previous TEXT);CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY,bytes BLOB NOT NULL)")
   const get=()=>db.prepare('SELECT * FROM site WHERE id=1').get()||{rev:0}
-  const config=value=>({...defaults,...JSON.parse(value||'{}')})
+  const config=value=>({...structuredClone(defaults),...JSON.parse(value||'{}')})
   function media(id){return db.prepare('SELECT bytes FROM media WHERE id=?').get(id)?.bytes}
   function image(id){
     if(!id)return ''
@@ -61,13 +61,17 @@ export function editorial(db){
     db.prepare('INSERT INTO media VALUES(?,?)').run(id,bytes)
     return id
   }
-  function validate(raw){
+  function validate(raw,publish){
     const str=(v,max=160)=>{check(typeof v==='string'&&v.length<=max,'Texto demasiado largo.');return v.trim()}
-    const url=v=>{check(validURL(v),'Revisá los enlaces. Usá https://, mailto: o una ruta local.');return v}
+    const url=v=>{
+      v=str(v,1000)
+      if(/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]|$)/i.test(v))v='https://'+v
+      check(validURL(v),'Revisá los enlaces. Usá https://, mailto: o una ruta local.');return v}
     const d=structuredClone(defaults)
     for(const k of ['brand','newsTitle','latest','topTeams','notice'])d[k]=str(raw[k],500)||defaults[k]
     for(const k of ['cover','logo','word','favicon'])d[k]=image(raw[k])
-    for(const k of ['maintenance','customPartners'])d[k]=raw[k]===true
+    d.maintenance=raw.maintenance===true
+    d.exampleSlots=raw.exampleSlots!==false
     d.featured=/^[0-9]+$/.test(raw.featured)?String(raw.featured):''
     d.hidden=sections.filter(k=>raw.hidden.includes(k))
     for(const [id,value] of Object.entries(raw.covers))if(/^\d+$/.test(id)&&value)d.covers[id]=image(value)
@@ -77,14 +81,14 @@ export function editorial(db){
     for(const k of ['news','partners']){
       check(Array.isArray(raw[k])&&raw[k].length<=30,'Máximo 30 elementos por sección.')
       d[k]=raw[k].map(x=>({title:str(x.title),text:str(x.text,3000),image:image(x.image),url:x.url?url(x.url):'',visible:x.visible!==false}))
-      check(d[k].every(x=>x.title),'Completá los títulos y nombres antes de guardar.')
+      if(publish)check(d[k].every(x=>x.title),k==='partners'?'Completá el nombre de cada sponsor antes de publicar.':'Completá el título de cada novedad antes de publicar.')
     }
     return d
   }
   function manage(p){
     if(p.action==='siteUpload')return {id:upload(p.image)}
     const current=get()
-    if(p.action==='siteRead')return {schema,pages,rev:current.rev,data:config(current.draft||current.live),draft:!!current.draft,previous:!!current.previous}
+    if(p.action==='siteRead')return {schema,pages,library:db.prepare('SELECT id FROM media ORDER BY rowid DESC LIMIT 60').all().map(x=>x.id),rev:current.rev,data:config(current.draft||current.live),draft:!!current.draft,previous:!!current.previous}
     check(current.rev===p.rev,'Otra ventana modificó el contenido. Volvé a abrir la sección.')
     let {draft,live,previous}=current
     if(p.action==='siteDiscard')draft=null
@@ -92,7 +96,7 @@ export function editorial(db){
       check(previous,'No hay una versión anterior.')
       draft=previous
     }else{
-      const value=JSON.stringify(validate(p.data))
+      const value=JSON.stringify(validate(p.data,p.action==='sitePublish'))
       if(p.action==='sitePublish'){previous=live||'{}';live=value;draft=null}
       else draft=value
     }
@@ -116,11 +120,14 @@ export function editorial(db){
       let i=0
       html=html.replaceAll('class="content-panel "',()=> 'class="content-panel '+['champion-panel','archive-panel','stream-panel'][i++]+'"')
       if(d.cover)html=html.replace('<div class="hero-overlay">',img(d.cover,'ot-cover')+'<div class="hero-overlay">')
-      const items=(k,cls)=>d[k].filter(x=>x.visible).map(x=>{
+      const items=(k,cls)=>d[k].filter(x=>x.visible&&x.title).map(x=>{
         const body=img(x.image)+'<div><strong>'+escape(x.title)+'</strong><p>'+escape(x.text)+'</p></div>'
-        return x.url?'<a class="'+cls+'" href="'+escape(x.url)+'" rel="noopener noreferrer">'+body+'</a>':'<article class="'+cls+'">'+body+'</article>'
+        return x.url?'<a '+(k==='partners'?'target="_blank" ':'')+'class="'+cls+'" href="'+escape(x.url)+'" rel="noopener noreferrer">'+body+'</a>':'<article class="'+cls+'">'+body+'</article>'
       }).join('')
-      if(d.customPartners)html=html.replace(/<div class="ally-strip__grid">[\s\S]*?<\/div>/,()=>'<div class="ally-strip__grid">'+items('partners','ot-partner')+'</div>')
+      if(d.partners.length||d.exampleSlots===false)html=html.replace(/<div class="ally-strip__grid">[\s\S]*?<\/div>/,()=>'<div class="ally-strip__grid">'+items('partners','ot-partner')+'</div>')
+      if((d.partners.length||d.exampleSlots===false)&&!d.partners.some(x=>x.visible&&x.title)){
+        html=html.replace('<section class="ally-strip">','<section hidden class="ally-strip">')
+      }
       const news=items('news','ot-story')
       const blocks='<section class="section ot-extra">'+(news?'<section class="news"><h2>'+escape(d.newsTitle)+'</h2><div class="ot-news">'+news+'</div></section>':'')+'<div class="ot-columns"><section class="recent"><h2>'+escape(d.latest)+'</h2><div id="latest-results"></div></section><section class="teams"><h2>'+escape(d.topTeams)+'</h2><div id="top-clubs"></div></section></div></section>'
       html=html.replace('<section class="section dashboard-grid">',()=>blocks+'<section class="section dashboard-grid">')

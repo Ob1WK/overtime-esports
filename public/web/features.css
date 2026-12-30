@@ -65,3 +65,8 @@ body:has(.preview-label) .topbar{top:34px}
 .hero-section{min-height:clamp(480px,67vh,740px)}
 .ally-strip__grid:has(.ot-partner) .ot-partner{min-width:0}
 @media(max-width:760px){.pro-avatar{width:76px}.pro-hero{padding:16px}.page-section:has(.pro-hero){padding-top:20px}.hero-section{min-height:auto}}
+#sponsors{display:block;scroll-margin-top:100px}
+.ally-strip .ot-partner img{width:min(42%,160px);height:72px;object-fit:contain}
+a.ot-partner:hover,a.ot-partner:focus-visible{border-color:var(--orange)}
+.ot-partner strong{font:700 19px Rajdhani,sans-serif}
+.ot-partner p{margin:3px 0 0;color:#bfc1c8}

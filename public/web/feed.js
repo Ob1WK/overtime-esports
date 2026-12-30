@@ -65,6 +65,9 @@ if(location.search==='?preview=1')document.addEventListener('click',e=>{
   const a=e.target.closest('a')
   if(a&&a.origin===location.origin&&a.pathname!=='/panel'&&!a.search)a.search='?preview=1'
 },true)
+if(location.search!=='?preview=1')window.addEventListener('storage',e=>{
+  if(e.key==='ot-publication')location.reload()
+})
 const demo=location.search==='?demo=1'
 if(demo){
   document.body.insertAdjacentHTML('afterbegin','<div class="preview-label">EXHIBICIÓN · Datos simulados · <a href="/inicio" id="leave-demo">Salir de la demo</a></div>')

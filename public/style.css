@@ -245,3 +245,8 @@ body.signed-out :is(#rail,#shade,header,footer){display:none}
 .cms-edit input[type=checkbox]{flex:none;width:18px}
 #cms .cms-tabs{position:sticky;top:180px;align-self:start;max-height:calc(100vh - 196px);overflow:auto}
 @media(max-width:840px){#cms .cms-tabs{position:static;max-height:none}}
+.cms-library summary{color:#ff945c;cursor:pointer;font-weight:600}
+.cms-library>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px;max-height:260px;overflow:auto;margin-top:12px}
+.cms-library button{display:grid;place-items:center;padding:6px}
+.cms-library img{object-fit:contain;width:100%;height:74px}
+.cms-library button:hover{border-color:#ff6c20}

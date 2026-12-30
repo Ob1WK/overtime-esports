@@ -5,10 +5,10 @@
 En http://127.0.0.1:4317/panel#admin/0/content ingresá con la cuenta administradora. También podés entrar desde Administrar → Contenido.
 
 1. En Portada elegí el torneo destacado, subí el banner horizontal y seleccioná qué secciones querés mostrar. Si no hay copas, creá una desde Resumen.
-2. En Identidad configurá las imágenes de marca. En Sponsors y Novedades agregá, ordená u ocultá publicaciones. Para un sponsor sin enlace dejá el campo de URL vacío. Las imágenes editoriales se optimizan como JPEG sobre fondo oscuro.
+2. En Identidad configurá las imágenes de marca. En Sponsors y Novedades agregá, ordená u ocultá publicaciones. Desde Administrar → Contenido → Sponsors, agregá la marca, escribí el nombre y elegí el logo. También podés reutilizar imágenes ya subidas. Si no querés un enlace, dejá el campo de URL vacío. Las marcas visibles reemplazan los espacios de ejemplo al publicar. Las imágenes editoriales se optimizan como JPEG sobre fondo oscuro.
 3. En Torneos asigná una portada a cada copa. Los cupos, premios y resultados se administran desde la copa, no desde los textos.
 4. En Textos de inicio, Menú y pie, Enlaces y las secciones de cada página cambiá los textos públicos. Los enlaces compartidos en varias páginas se actualizan juntos.
-5. Guardá el borrador antes de salir. Vista previa lo guarda y lo abre en otra pestaña. Publicar modifica la web de este servidor local. Para deshacer la última publicación, recuperá la versión anterior, revisala y volvé a publicar.
+5. El editor guarda el borrador automáticamente. Esperá a ver «Borrador guardado» antes de salir. Vista previa lo guarda y lo abre en otra pestaña. Publicar modifica la web de este servidor local. Para deshacer la última publicación, recuperá la versión anterior, revisala y volvé a publicar.
 6. Fotos y logos permite retirar imágenes de usuarios. Esta acción es inmediata. Mantenimiento reemplaza la web pública con un aviso y deja operativos el panel y la API. No es un bloqueo de seguridad.
 
 ## Perfiles y estadísticas
@@ -123,4 +123,3 @@ Entorno local de desarrollo. Protegé los archivos y las copias de la base. Cont
 3. Completar la verificación de SteamID dentro de CS2 sin login web de Steam, estadísticas verificadas y notificaciones persistentes. Hacer configurable el conjunto de mapas y definir tiempos, ausencias y revisión de resultados.
 4. Probar en casa el agente para ServerARG, MatchZy, RCON y demos. Verificar compatibilidad y permisos del proveedor. No se instaló ningún agente. No se depende de Discord ni Ollama.
 5. Probar todo con una copa gratuita. Antes de cobrar, resolver condiciones del torneo, autorizaciones, pagos, reembolsos y conciliación.
-

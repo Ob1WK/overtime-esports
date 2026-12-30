@@ -458,3 +458,26 @@ test('La exhibición contiene siete resultados y diez estadísticas por partida'
   assert(cup.practice&&cup.games.length===7&&cup.games.every(g=>g.stats.length===10&&g.score))
   assert.equal(new Set(cup.teams.flatMap(t=>t.players)).size,40)
 })
+test('Sponsors: alta, borrador, publicación, ocultar y recuperar espacios',()=>{
+  const db=new DatabaseSync(':memory:')
+  try{
+    const site=editorial(db)
+    const {data}=site.manage({action:'siteRead'})
+    data.partners.push({title:'',text:'',url:'',visible:true})
+    site.manage({action:'siteDraft',rev:0,data})
+    assert.throws(()=>site.manage({action:'sitePublish',rev:1,data}))
+    Object.assign(data.partners[0],{title:'Marca & Club',url:'sponsor.example.org/torneo'})
+    site.manage({action:'siteDraft',rev:1,data})
+    assert.match(site.render('web/inicio.html',true),/https:\/\/sponsor.example.org\/torneo/)
+    assert.doesNotMatch(site.render('web/inicio.html'),/Marca &amp; Club/)
+    site.manage({action:'sitePublish',rev:2,data})
+    assert.match(site.render('web/inicio.html'),/Marca &amp; Club/)
+    assert.doesNotMatch(site.render('web/inicio.html'),/class="ally-slot"/)
+    data.partners[0].visible=false
+    site.manage({action:'sitePublish',rev:3,data})
+    assert.match(site.render('web/inicio.html'),/hidden class="ally-strip"/)
+    data.partners=[]
+    site.manage({action:'sitePublish',rev:4,data})
+    assert.match(site.render('web/inicio.html'),/class="ally-slot"/)
+  }finally{db.close()}
+})
