@@ -6,18 +6,18 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 
 1. Extraé todo el ZIP. Abrí Iniciar.cmd o ejecutá `node server.mjs` desde la carpeta del proyecto.
 2. Dejá la consola abierta. Abrí http://127.0.0.1:4317 en el navegador. Abrir index.html directamente no funciona.
-3. Tocá Ingresar, escribí **admin** y solicitá un código. Buscá los seis dígitos en la consola, ingresalos y pulsá Entrar. El código dura cinco minutos y sirve una vez.
+3. Abrí Cuentas.cmd, elegí 1 y definí correo y contraseña del administrador una vez. Ingresá en Mi panel con esas credenciales. Para jugadores nuevos usá Crear cuenta en la web. Para vincular un perfil anterior elegí 2 en Cuentas.cmd y usá su correo. La opción 3 vincula un capitán anterior sin perfil a un correo nuevo. Solo el operador local debe ejecutar esta utilidad.
 4. En Administrar elegí **Cargar copa de práctica**. Se crea una copa independiente con ocho equipos ya confirmados. La primera Open Cup vacía es un ejemplo con fecha fija.
-5. Tocá Sortear e iniciar. Abrí una partida. Podés vetar como organización o abrir una ventana privada e ingresar como cap1 (Río Sur), cap2 (Distrito Sur) y así hasta cap8, en el orden de inscripción. Buscá el cruce de tu equipo. El primer equipo veta primero.
+5. Sorteá la copa. Abrí una partida y vetá como organización. Para practicar como capitán vinculá primero su alias (por ejemplo cap1) desde Cuentas.cmd.
 6. Probá el chat desde ambas ventanas, enviá un ticket como capitán y respondelo como admin. La pantalla consulta cambios cada cuatro segundos cuando está visible y no estás editando. El chat es de los dos capitanes y la organización.
 7. Vetá seis mapas. Como admin, cargá el marcador en el orden de equipos mostrado, por ejemplo 13 y 8. Se bloquea el resultado y el ganador avanza. Los tickets pendientes del partido bloquean la carga. Completá cuatro cuartos, dos semifinales y la final.
 8. Consultá Jugadores para abrir perfiles por plantel y ver victorias y derrotas. Los datos son por torneo. No se atribuyen bajas ni estadísticas individuales sin fuente.
-9. Para cerrar, usá Ctrl+C en la consola. Al volver a abrir, los torneos siguen ahí. Pedí un código nuevo con el mismo alias para recuperar el rol local.
+9. Al cerrar la consola se termina la sesión. Volvé a ingresar con correo y contraseña.
 
 ## Crear una copa desde cero
 
 - Con admin, entrá en Administrar y elegí Crear torneo. Indicá fecha argentina, 4 u 8 equipos, inscripción y premio en pesos enteros. Se publica en el sitio local al guardar. El sorteo es manual salvo que actives la programación en la ficha.
-- Con otro alias, elegí la copa, Inscribir equipo y cargá cinco alias únicos. La reserva ocupa un cupo. Repetí con otra sesión por equipo.
+- Para inscripciones nuevas creá el club desde el perfil de capitán e invitá al resto del plantel.
 - En la ficha del torneo, admin registra el pago manualmente y el capitán marca Check-in. Si la inscripción es cero, solo hace falta check-in. Para liberar una reserva paga conciliá fuera de la web, revertí el registro y recién entonces da de baja. El registro no transfiere ni devuelve dinero.
 - El sorteo exige todos los cupos confirmados. Antes de recibir la primera inscripción podés editar el torneo. No hay edición de marcadores cerrados ni eliminación de copas. Usá datos ficticios.
 
@@ -44,8 +44,8 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 ## Ranking histórico · versión 0.6
 
 - En Ranking alterná entre Jugadores, Equipos y Salón de campeones. Cada fila abre su historial. También podés entrar al historial desde Equipos. Los trofeos llevan al cuadro y cada resultado a la sala.
-- Se suman 10 puntos por victoria y 20 adicionales por campeonato tanto al equipo como a cada uno de sus cinco titulares inscriptos. Los suplentes no suman por estar en el plantel. Desempate por títulos, victorias y menos partidas. Los resultados idénticos comparten puesto.
-- El historial se recalcula desde los resultados cerrados. Solo los IDs de perfiles y equipos permanentes suman puntos. No se enlazan alias antiguos por similitud de nombre. Las copas generadas como práctica quedan fuera de todo el ranking y del salón. El salón permite mostrar campeones de otras copas sin perfiles permanentes.
+- Los equipos suman 10 puntos por victoria y 20 por título. El rating individual semanal e histórico usa los totales por ronda con topes de 35 puntos por bajas (1 por ronda), 35 por daño (120 ADR), 20 por supervivencia y 10 por MVP (1 cada 5 rondas). Solo cuentan partidas con estadísticas. El resultado no altera el rating.
+- La semana comienza el lunes a las 00:00 de Argentina. Las prácticas se muestran separadas. El histórico requiere un perfil permanente.
 - Los perfiles muestran medallas por debut, primera victoria, cinco victorias, campeón o cinco MVP de ronda. El listado de trofeos conserva la fecha programada de la copa.
 - El administrador puede entrar desde el cuadro a una partida terminada y usar Cargar estadísticas. Ingresá los totales de los diez jugadores en el orden mostrado, con bajas, muertes, bajas por tiro a la cabeza, daño total y MVP de ronda. Revisalos antes de confirmar porque se admite una carga por partida. Los datos ingresados se muestran públicamente.
 - K/D divide bajas por muertes. ADR divide daño acumulado por rondas y HS divide bajas por tiro a la cabeza por bajas totales. Si el divisor es cero se muestra un guion. Solo se agregan partidas con datos individuales. No se estiman valores faltantes. La fuente actual es manual, sin importador de MatchZy.
@@ -54,7 +54,7 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 ## Perfiles y equipos · versión 0.4
 
 1. Abrí Iniciar.cmd en la carpeta descomprimida. Si usás una versión anterior, cerrá su consola primero y conservá una copia de data. Los torneos anteriores mantienen su formato.
-2. Probá con lider@example.test en Ingresar. Usá el código de la consola. La primera entrada crea el perfil y los accesos siguientes recuperan la misma cuenta. El alias admin sigue reservado para organización. Los alias sin correo funcionan como antes para practicar y no crean perfiles.
+2. Usá Crear cuenta en Mi panel para registrar correo y contraseña. El perfil se genera automáticamente.
 3. Entrá en Perfil, editá nickname y descripción, elegí un emblema o subí un avatar PNG o JPG de hasta 4 MB. El SteamID64 opcional se declara sin ingresar con Steam. No se verifica la propiedad. Solo vos y la organización ven ese dato y el correo.
 4. En Equipos elegí Crear equipo. Definí nombre, sigla y emblema. Podés subir un logo. Generá un enlace y copialo. Abrilo en otra sesión privada de la misma máquina, iniciá con socio1@example.test y aceptá. El enlace vence en 24 horas, sirve una sola vez y se invalida si generás otro. Para sumar a cuatro compañeros repetí el proceso con un enlace nuevo por persona.
 5. Hay un máximo de siete integrantes, con cinco titulares incluido el capitán. Para hacer un cambio, mandá primero un titular al banco y después ascendé a un suplente. Podés transferir la capitanía a otro titular. Las salidas quedan en el historial. Solo se admite un equipo activo por perfil.
@@ -66,7 +66,7 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 - Para una copa propia, antes de recibir inscripciones seleccioná Configurar reglamento en su ficha. Indicá siete mapas distintos separados por comas, duración de turno y ventana de check-in previa al inicio en hora argentina. Cero desactiva el temporizador correspondiente. Publicar las reglas habilita la elección de lado. Sin configurar se mantiene el formato anterior.
 - El administrador puede corregir el check-in fuera de horario. Después del inicio previsto puede revisar ausencias de capitanes con perfil. En Equipos → Comunidad → Ver perfil también puede aplicar o revocar advertencias o suspensiones de 1, 7 o 30 días. Las sanciones quedan en el historial privado. Las suspensiones impiden crear equipos, aceptar invitaciones e inscribir nuevas alineaciones con el suspendido. No expulsan automáticamente a quienes ya están inscriptos. Los alias locales de práctica no son identidades verificadas.
 - Desde Abrir ticket podés indicar un enlace HTTPS a evidencia. Se almacena como texto junto al reclamo, sin descargar archivos. No incluyas datos privados ni enlaces con credenciales. El administrador responde y resuelve.
-- No hay conexión a servidores de juego ni envío de correos por defecto. El adaptador opcional requiere OT_MAIL_URL (servicio HTTPS propio que acepte POST JSON con to y code) y OT_MAIL_TOKEN (Bearer). No se configuró proveedor ni se probó la entrega externa. No guardes secretos en Git. Los códigos de consola, alias y el acceso administrativo son exclusivamente locales. No publiques esta versión.
+- No hay conexión al servidor de juego ni servicio de verificación por correo.
 - El archivo SQLite incluye perfiles, historial, imágenes y sanciones. Las copias contienen información privada. Evitá usar datos reales en el entorno de trabajo.
 
 ## Organización y caja · versión 0.3
@@ -85,7 +85,7 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 - En Administrar tenés el resumen de partidas, inscripciones pendientes de pago y tickets. Avisos muestra las tareas actuales según tu rol. El contador refleja tareas, no mensajes sin leer. En pantallas chicas deslizá la navegación horizontalmente.
 - En la ficha de cada copa, Exportar CSV descarga inscripciones, pagos registrados, saldo y resultados. Abrilo con separador de punto y coma y codificación UTF-8. No es una copia restaurable.
 - Desde la sala podés pausar el veto y la carga de resultados. El chat sigue disponible. La pausa es interna de Overtime y no ejecuta comandos de CS2.
-- Para probar la confirmación conjunta, terminá el veto e ingresá con el alias de cada capitán, por turnos o en ventanas con sesiones independientes. Cada uno informa las rondas de ambos equipos en el orden que muestra la sala. No se muestra el marcador rival antes de confirmar. Si coinciden y no hay tickets abiertos, el ganador avanza. Si difieren se abre un ticket automático. Como admin, revisá ambas declaraciones y las pruebas, respondé al ticket y cargá el marcador oficial. No hay verificación externa de estos resultados.
+- Para confirmar un marcador usá dos ventanas con las cuentas de los capitanes.
 - Toda la información de las copas de práctica es ficticia. Los totales del panel incluyen prácticas. Para evitar mezclarlas con eventos propios, probá con una base separada.
 
 ## Alcance técnico
@@ -98,10 +98,10 @@ Aplicación local en español argentino. Necesitás Node.js con node:sqlite (pro
 
 ## Antes de abrir al público
 
-Esto es un entorno de desarrollo. Cualquier persona que vea la consola puede entrar como admin o reclamar un alias. No uses datos reales ni abras puertos, túneles o acceso externo. No hay recuperación de identidad ni registro de cobros bancarios.
+Entorno local de desarrollo. Protegé los archivos y las copias de la base. Contienen datos privados y hashes de contraseñas. Antes de publicar agregá HTTPS, verificación de correo, recuperación segura y controles de acceso de producción.
 
 1. Preparar repositorio privado y verificar en casa con Node. Para continuar con Codex, abrir la carpeta y pedirle que lea este README y ejecute la prueba.
 2. Separar almacenamiento y autenticación para desplegar la web en Cloudflare Workers y D1. Migrar a tablas relacionales, permisos por usuario, correo verificado, MFA de administración, límites de abuso y copias de seguridad. El servidor Node local no se despliega directamente como Worker.
 3. Completar la verificación de SteamID dentro de CS2 sin login web de Steam, estadísticas verificadas y notificaciones persistentes. Hacer configurable el conjunto de mapas y definir tiempos, ausencias y revisión de resultados.
 4. Probar en casa el agente para ServerARG, MatchZy, RCON y demos. Verificar compatibilidad y permisos del proveedor. No se instaló ningún agente. No se depende de Discord ni Ollama.
-5. Probar todo con una copa gratuita. Antes de cobrar, resolver condiciones del torneo, autorizaciones, pagos, reembolsos y conciliación. No publicar el acceso local por código de consola.
+5. Probar todo con una copa gratuita. Antes de cobrar, resolver condiciones del torneo, autorizaciones, pagos, reembolsos y conciliación.

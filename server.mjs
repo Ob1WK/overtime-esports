@@ -1,9 +1,10 @@
+import {credentials} from './auth.mjs'
 import {directory} from './clubs.mjs'
 import {snapshot} from './backup.mjs'
 import {dirname,join,basename} from 'node:path'
 import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
-import {randomBytes,randomInt} from 'node:crypto'
+import {randomBytes} from 'node:crypto'
 import {readFileSync,mkdirSync} from 'node:fs'
 import {apply,create,check,field,practice,scheduled,advance,series} from './engine.mjs'
 import {pathToFileURL} from 'node:url'
@@ -36,7 +37,7 @@ function view(c,user){
   if(!admin)c.log=c.log.filter(e=>!/^Pago|Ticket/.test(e.label))
   return c
 }
-export function app(path,print=console.log){
+export function app(path){
   const db=new DatabaseSync(path)
   db.exec('CREATE TABLE IF NOT EXISTS cups(id INTEGER PRIMARY KEY, data TEXT NOT NULL)')
   db.exec('CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, time INTEGER, action TEXT, detail TEXT)')
@@ -46,7 +47,7 @@ export function app(path,print=console.log){
   const add=db.prepare('INSERT INTO cups(data) VALUES(?)')
   const all=db.prepare('SELECT * FROM cups ORDER BY id DESC')
   if(!all.get())add.run(JSON.stringify(create({name:'Open Cup',size:8,fee:25000,prize:150000,date:'2027-01-16T17:00'})))
-  const sessions=new Map(), codes=new Map()
+  const sessions=new Map(), authenticate=credentials(db)
   const files={'/':'index.html','/ui.js':'ui.js','/style.css':'style.css','/arena.png':'arena.png','/word.svg':'word.svg','/icon.svg':'icon.svg','/cup.svg':'cup.svg'}
   files['/panel']='index.html'
   files['/']='web/inicio.html'
@@ -80,35 +81,17 @@ export function app(path,print=console.log){
       const session=sessions.get(key)
       const user=session?.until>Date.now()?session.user:null
       const send=o=>res.end(JSON.stringify(o))
-      if(req.method==='GET')return send({revision:7,user,audit:user==='admin'?history.all():undefined,...community.state(user),cups:all.all().map(row=>({id:row.id,...view(JSON.parse(row.data),user)}))})
+      if(req.method==='GET')return send({revision:8,user,audit:user==='admin'?history.all():undefined,...community.state(user),cups:all.all().map(row=>({id:row.id,...view(JSON.parse(row.data),user)}))})
       check(req.method==='POST'&&req.headers.origin==='http://'+host&&req.headers['content-type']==='application/json')
       let body=''
       req.setEncoding('utf8')
       for await(const part of req){body+=part;check(body.length<210000)}
       const p=JSON.parse(body)
-      if(p.action==='code'||p.action==='login'){
-        const name=field(p.user,120).toLowerCase()
-        const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name)
-        check(email||/^[a-z0-9_-]{3,24}$/.test(name),'Usá de 3 a 24 letras simples, números, - o _')
-        const prev=codes.get(name)
-        if(p.action==='code'){
-          check(!prev||prev.until<Date.now()+290000,'Esperá 10 segundos para pedir otro código')
-          const code=String(randomInt(100000,1000000))
-          codes.set(name,{code,until:Date.now()+300000,tries:5})
-          if(email&&process.env.OT_MAIL_URL){
-            check(process.env.OT_MAIL_URL.startsWith('https://')&&process.env.OT_MAIL_TOKEN,'Revisá el adaptador de correo')
-            const r=await fetch(process.env.OT_MAIL_URL,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.OT_MAIL_TOKEN},body:JSON.stringify({to:name,code})})
-            check(r.ok,'El servicio de correo rechazó el envío')
-            return send({ok:true,mail:true})
-          }
-          print('Acceso local · '+name+' · '+code)
-          return send({ok:true})
-        }
-        check(prev&&prev.until>Date.now()&&prev.tries-->0&&prev.code===p.code,'Código inválido o vencido')
-        codes.delete(name)
+      if(p.action==='login'||p.action==='register'){
+        const account=await authenticate(p,community.account)
         const token=randomBytes(32).toString('hex')
         sessions.delete(key)
-        sessions.set(token,{user:community.account(name),until:Date.now()+43200000})
+        sessions.set(token,{user:account,until:Date.now()+43200000})
         res.setHeader('Set-Cookie',cookie+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200')
         return send({ok:true})
       }
@@ -187,6 +170,6 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     if(err.code!=='EADDRINUSE')throw err
     console.error('El puerto 4317 ya está ocupado. Si Overtime está abierto, cerrá su consola antes de reiniciar.')
     process.exitCode=1
-  }).listen(4317,'127.0.0.1',()=>console.log('Overtime • http://127.0.0.1:4317 • Dejá abierta esta ventana para ver los códigos de acceso.'))
+  }).listen(4317,'127.0.0.1',()=>console.log('Overtime • http://127.0.0.1:4317 • Configuración inicial del administrador en Cuentas.cmd.'))
 }
 

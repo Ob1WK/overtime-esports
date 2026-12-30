@@ -1,3 +1,4 @@
+import {credentials} from './auth.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {app} from './server.mjs'
@@ -9,12 +10,10 @@ import {runInNewContext} from 'node:vm'
 
 test('Copa local completa con ocho capitanes y reinicio',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'ot-test-'))
-  const codes={}
+  const password='Clave local de pruebas 123'
   let s,url
   async function open(){
-    s=app(join(dir,'test.sqlite'),line=>{
-      const [,name,code]=line.split(' · ');codes[name]=code
-    })
+    s=app(join(dir,'test.sqlite'))
     s.listen(0,'127.0.0.1')
     await once(s,'listening')
     url='http://127.0.0.1:'+s.address().port
@@ -27,13 +26,17 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
   const snapshot=async cookie=>(await request(cookie)).json()
   const cup=async cookie=>(await snapshot(cookie)).cups.at(-1)
   async function login(user){
-    await request('',{action:'code',user})
-    const data={action:'login',user,code:codes[user]}
+    const email=user.includes('@')?user:user+'@example.test'
+    const db=new DatabaseSync(join(dir,'test.sqlite'))
+    const fresh=!db.prepare('SELECT 1 FROM credentials WHERE email=?').get(email)
+    if(fresh&&!user.includes('@'))await credentials(db)({email,password},null,user)
+    db.close()
+    const data={action:fresh&&user.includes('@')?'register':'login',email,password}
     const r=await request('',data)
     assert.equal(r.status,200)
-    assert.equal((await request('',data)).status,400)
     return r.headers.get('set-cookie').split(';')[0]
   }
+  assert.equal((await request('',{action:'code',user:'admin'})).status,400)
   const admin=await login('admin'),caps=[]
   async function post(cookie,action,data={},status=200){
     const r=await request(cookie,{action,id:1,version:(await cup(cookie)).version,...data})
@@ -288,7 +291,7 @@ test('Al reiniciar en horario, el servidor sortea una sola vez',async t=>{
     await once(s,'listening')
     try{
       const state=await (await fetch('http://127.0.0.1:'+s.address().port+'/api')).json()
-      assert.equal(state.revision,7)
+      assert.equal(state.revision,8)
       assert.equal(state.cups[0].games.length,7)
       assert.equal(state.cups[0].version,1)
     }finally{s.close();await once(s,'close')}
@@ -329,18 +332,20 @@ test('Ranking histórico, estadísticas ponderadas y empates sin contar práctic
   const teams=Array.from({length:4},(_,i)=>({club:'team'+i,ids:Array.from({length:5},(_,k)=>i+'-'+k)}))
   const game=(a,b,w,score,kills)=>({pair:[a,b],score,winner:w,stats:kills?Array.from({length:10},()=>({kills,deaths:10,hs:5,damage:1200,mvp:1})):undefined})
   const cup={date:'2027-01-01T20:00',teams,log:[],champ:0,games:[game(0,1,0,[13,7],10),game(2,3,2,[13,9]),game(0,2,0,[13,9],20)]}
-  const ctx={state:{cups:[cup,{...cup,practice:true},{...cup,log:[{label:'Práctica creada con pagos ficticios'}]}]}}
+  const window={}
+  runInNewContext(readFileSync('public/web/feed.js','utf8'),{window,document:{querySelector:()=>null}})
+  const ctx={window,state:{cups:[cup,{...cup,practice:true},{...cup,log:[{label:'Práctica creada con pagos ficticios'}]}]}}
   runInNewContext(ui.slice(ui.indexOf('function statKeys()')),ctx)
   const data=ctx.archive()
   assert.equal(data.champions.length,1)
   assert.equal(data.club.get('team0').points,40)
   assert.deepEqual(Array.from(ctx.ordered(data.club),x=>x.place),[1,2,3,3])
   const p=data.player.get('0-0')
-  assert.equal(p.points,40)
+  assert.equal(p.points,54.52)
   assert.equal(p.rounds,42)
   assert.deepEqual(Array.from(ctx.statLine(p),x=>x[1]),['1.50','57.14','33%',2])
   assert.equal(data.player.get('3-0').coverage,0)
-  assert.equal(ctx.archive().player.get('0-0').points,40)
+  assert.equal(ctx.archive().player.get('0-0').points,54.52)
 })
 
 test('Cupones limitados, reversión de pago, cortesías y finanzas por mes',()=>{
@@ -383,11 +388,16 @@ test('Semana argentina, desempate individual y prácticas separadas',async()=>{
   const window={}
   runInNewContext(fs.readFileSync(new URL('public/web/feed.js',import.meta.url),'utf8'),{window,document:{querySelector:()=>null}})
   const now=Date.parse('2026-12-28T03:00:00Z')
-  const match={closed:now,score:[13,4],winner:0,pair:[0,1],stats:[{kills:1},{kills:23}]}
+  const stats=(kills)=>({kills,damage:900,deaths:10,mvp:1})
+  const match={closed:now,score:[13,4],winner:0,pair:[0,1],stats:[stats(1),stats(9),null,null,null,stats(17)]}
   const cup={id:1,champ:0,teams:[{name:'Alpha',players:['Ana','Zoe']},{name:'Delta',players:['Luz']}],games:[{...match,closed:now-1},match]}
   const html=window.weeklyBoard([cup,{...cup,practice:true,id:2}],5,now)
-  assert.match(html,/30 pts/)
-  assert.ok(html.indexOf('Zoe')<html.indexOf('Ana'))
-  assert.doesNotMatch(html,/40 pts|Práctica/)
-  assert.match(window.weeklyBoard([cup],5,now+7*86400000),/primer resultado/)
+  assert.ok(html.indexOf('Luz')<html.indexOf('Zoe')&&html.indexOf('Zoe')<html.indexOf('Ana'))
+  assert.match(html,/1 PJ/)
+  assert.doesNotMatch(html,/Práctica/)
+  match.winner=1;cup.champ=1
+  assert.equal(window.weeklyBoard([cup],5,now),html)
+  assert.match(window.weeklyBoard([cup],5,now+7*86400000),/Todavía/)
+  delete match.stats
+  assert.match(window.weeklyBoard([cup],5,now),/Todavía/)
 })

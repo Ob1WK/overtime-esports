@@ -1,3 +1,10 @@
+// Totales ponderados por rondas. El resultado del equipo no interviene.
+window.individualRating=function({rounds,kills,deaths,damage,mvp}){
+  if(!rounds)return null
+  const unit=x=>Math.min(1,Math.max(0,x))
+  return Math.round(100*(35*unit(kills/rounds)+35*unit(damage/(120*rounds))+
+    20*unit(1-deaths/rounds)+10*unit(mvp/(0.2*rounds))))/100
+}
 window.weeklyBoard=function(cups,limit=Infinity,now=Date.now()){
   const day=new Date(now-10800000)
   day.setUTCHours(0,0,0,0)
@@ -15,15 +22,13 @@ window.weeklyBoard=function(cups,limit=Infinity,now=Date.now()){
           const id=team.ids?.[k]
           const key=id||cup.id+'-'+side+'-'+k
           const path=id?'perfil/'+cup.id+'/'+encodeURIComponent(id):'jugadores/'+cup.id+'/'+side+'/'+k
-          const row=table.get(key)||{name,team:team.name,path,points:0,wins:0,games:0,mvp:0,kills:0}
-          row.games++
+          const row=table.get(key)||{name,team:team.name,path,games:0,mvp:0,kills:0,deaths:0,rounds:0,damage:0}
           const stats=game.stats?.[game.pair.indexOf(side)*5+k]
-          row.mvp+=Number(stats?.mvp)||0
-          row.kills+=Number(stats?.kills)||0
-          if(side===game.winner){
-            row.wins++
-            row.points+=10+(game===cup.games.at(-1)&&cup.champ===side?20:0)
-          }
+          if(!stats)return
+          row.games++
+          row.rounds+=game.score[0]+game.score[1]
+          for(const key of ['kills','deaths','damage','mvp'])row[key]+=stats[key]
+          row.points=window.individualRating(row)
           table.set(key,row)
         })
       }
@@ -35,16 +40,16 @@ window.weeklyBoard=function(cups,limit=Infinity,now=Date.now()){
   for(const [i,table] of ranks.entries()){
     if(!table.size||(i&&limit!==Infinity&&ranks[0].size))continue
     if(i)html+='<small>Práctica · fuera del ranking oficial</small>'
-    const list=[...table.values()].sort((a,b)=>b.points-a.points||b.mvp-a.mvp||b.kills-a.kills||b.wins-a.wins||a.games-b.games||a.name.localeCompare(b.name))
+    const list=[...table.values()].sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name))
     let place=1
     list.slice(0,limit).forEach((r,k)=>{
       const prev=list[k-1]
-      if(prev&&(prev.points!==r.points||prev.mvp!==r.mvp||prev.kills!==r.kills||prev.wins!==r.wins||prev.games!==r.games))place=k+1
-      html+='<a href="/panel#'+r.path+'"><em>'+String(place).padStart(2,'0')+'</em><span>'+safe(r.name)+'<small>'+safe(r.team)+' · '+r.wins+'/'+r.games+' ganadas'+(r.mvp||r.kills?' · '+r.mvp+' MVP · '+r.kills+' bajas':'')+'</small></span><b>'+r.points+' pts</b></a>'
+      if(prev&&prev.points!==r.points)place=k+1
+      html+='<a href="/panel#'+r.path+'"><em>'+String(place).padStart(2,'0')+'</em><span>'+safe(r.name)+'<small>'+safe(r.team)+' · '+r.games+' PJ · '+(r.damage/r.rounds).toFixed(1)+' ADR</small></span><b>'+r.points.toFixed(2)+' / 100</b></a>'
     })
   }
-  if(!ranks.some(t=>t.size))html+='<p>El ranking se abre con el primer resultado de la semana.</p>'
-  return html+(limit===Infinity?'<p>10 puntos por victoria y 20 extra por título. Desempate por MVP, bajas, victorias y menos partidas. Se reinicia el lunes a las 00:00 de Argentina.</p>':'<a href="/panel#jugadores">Ver ranking completo →</a>')+'</div>'
+  if(!ranks.some(t=>t.size))html+='<p>Todavía no hay estadísticas individuales esta semana.</p>'
+  return html+(limit===Infinity?'<p>Rating por ronda sobre 100. Bajas (35), daño (35), supervivencia (20) y MVP (10). Los máximos se alcanzan con 1 baja, 120 de daño, 100 % de supervivencia y 1 MVP cada 5 rondas. Se reinicia el lunes a las 00:00 de Argentina.</p>':'<a href="/panel#jugadores">Ver ranking completo →</a>')+'</div>'
 }
 
 ;(()=>{

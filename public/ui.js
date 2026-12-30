@@ -35,7 +35,7 @@ async function refresh(poll=false){
   try{
     const next=await api()
     if(request!==serial)return
-    if(next.revision!==7){
+    if(next.revision!==8){
       $('#app').innerHTML=panel('Actualización disponible','Cerrá la consola anterior de Overtime y ejecutá Iniciar.cmd desde la carpeta actualizada. Después recargá esta página.')
       return
     }
@@ -287,26 +287,22 @@ function render(){
   const box=$('.chat')
   if(box)box.scrollTop=box.scrollHeight
 }
-let loginName, payload
+let payload
 async function submit(action,values={}){
   if(busy)return
   busy=true
   try{
     const result=await api({id:c.id,version:c.version,game:index,...values,action})
     if(action==='backup'){popup('Copia verificada','<p>Se guardó en la carpeta de datos del servidor.</p><code>data/copias/'+esc(result.file)+'</code>');return}
-    if(action==='code'){
-      loginName=values.user
-      popup('Código de acceso',result.mail?'<p>Revisá tu correo.</p>'+form('login',input('Código','code','text','',6),'Entrar'):'<p>Leé el código de seis dígitos en la consola local. Vence en 5 minutos.</p>'+form('login',input('Código','code','text','',6),'Entrar'))
-      return
-    }
     if(action==='chat'&&$('#chat')&&$('#chat').value===values.text)$('#chat').value=''
     modal.close()
+    if(action==='login'||action==='register')$('#form').replaceChildren()
     await refresh()
     if(action==='series'){location.hash='admin/'+c.id+'/calendar';toast(result.ids.length+(result.ids.length===1?' fecha creada':' fechas creadas'));return}
     if(action==='create'||action==='practice')location.hash='copa/'+result.id
     if(action==='start')location.hash='cuadro/'+c.id
     if(action==='score'||action==='report')window.scrollTo?.(0,0)
-    if(action==='login'&&person()&&page!=='invitar')location.hash='perfil/'+c.id
+    if((action==='login'||action==='register')&&person()&&page!=='invitar')location.hash='perfil/'+c.id
     if(action==='login'&&admin)location.hash='admin'
     if(action==='login'&&!admin&&!person()&&page!=='invitar'&&feed().length)location.hash='avisos'
     if(action==='logout'&&page!=='invitar')location.hash='inicio'
@@ -337,7 +333,13 @@ document.addEventListener('click',e=>{
   if(a==='backup'&&!confirm('Se guardará una copia completa de la base, incluidos chats y tickets, en el disco del servidor. ¿Continuar?'))return
   if(a==='csv'&&admin)return downloadReport()
   if(a==='practice'&&!confirm('Crear una copa nueva con 8 equipos y pagos ficticios. ¿Continuar?'))return
-  if(a==='access')return popup('Ingresar o registrarte','<p>Usá un correo de prueba para tener perfil. Para practicar sin perfil ingresá un alias o admin. Por defecto el código aparece en la consola local.</p>'+form('code',input('Correo o alias local','user','text','',120),'Solicitar código'))
+  if(a==='access'||a==='signup'){
+    const signup=a==='signup'
+    const fields='<label>Correo electrónico<input type="email" name="email" required maxlength="120" autocomplete="username" placeholder="nombre@ejemplo.com"></label>'+
+      '<label>Contraseña<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="'+(signup?'new-password':'current-password')+'"></label>'+
+      (signup?'<small>Usá entre 12 y 128 caracteres.</small><label>Repetir contraseña<input type="password" name="repeat" autocomplete="new-password" required></label>':'')
+    return popup(signup?'Crear cuenta':'Ingresar',form(signup?'register':'login',fields,signup?'Crear cuenta':'Ingresar')+'<br>'+btn(signup?'Ya tengo cuenta':'Crear una cuenta',signup?'access':'signup'))
+  }
   if(a==='edit'){
     popup('Editar torneo',form(a,input('Nombre','name','text',c.name,48)+input('Fecha y hora argentina','date','datetime-local',c.date)+'<label>Equipos<select name="size"><option>8</option><option>4</option></select></label>'+input('Inscripción ARS','fee','number',c.fee)+input('Premio ARS','prize','number',c.prize),'Guardar cambios'))
     $('#form select').value=c.size;return
@@ -388,7 +390,12 @@ document.addEventListener('submit',e=>{
   }
   if(a==='report'&&!confirm('Revisá el orden de los equipos. Solo podés enviar el marcador una vez. ¿Confirmás?'))return
   if(a==='score'&&!confirm('El resultado hará avanzar al ganador y quedará bloqueado. ¿Confirmás?'))return
-  submit(a,{...payload,user:loginName,...Object.fromEntries(new FormData(e.target))})
+  if(a==='register'||a==='login'){
+    const {email,password,repeat}=Object.fromEntries(new FormData(e.target))
+    if(a==='register'&&password!==repeat){$('#form .error').textContent='Las contraseñas no coinciden.';return}
+    return submit(a,{email,password})
+  }
+  submit(a,{...payload,...Object.fromEntries(new FormData(e.target))})
 })
 window.addEventListener('hashchange',()=>{closeRail();modal.close();if(state)render();const target=location.hash.match(/^#sala\/\d+\/\d+\/ticket\/(\d+)$/);if(target&&$('#case-'+target[1]))$('#case-'+target[1]).scrollIntoView({block:'center'});else window.scrollTo(0,0)})
 refresh()
@@ -518,7 +525,7 @@ function optional(label,name,value='',max=200){
 }
 function profilePage(){
   const me=person(location.hash.split('/')[2]||user)
-  if(!me)return panel('Mi perfil','<p>Para guardar tu perfil ingresá con un correo. Los alias de práctica no crean perfiles.</p>'+(!user?btn('Ingresar','access'):btn('Salir','logout')))
+  if(!me)return panel('Mi perfil','<p>Para guardar tu perfil ingresá con un correo. </p>'+(!user?btn('Ingresar','access'):btn('Salir','logout')))
   const own=user===me.id,t=squad(me.id)
   const matches=state.cups.filter(o=>o.teams.some(x=>x.ids?.includes(me.id)))
   const penalties=state.penalties.filter(x=>x.id===me.id)
@@ -606,13 +613,14 @@ function archive(){
           const title=won&&g===final&&o.champ===n
           if(title)r.titles.push(o)
           if(won)r.wins++
-          const gain=(won?10:0)+(title?20:0)
+          const gain=k===undefined?(won?10:0)+(title?20:0):0
           r.points+=gain
           const stats=k===undefined?null:g.stats?.[side*5+k]
           if(stats){
             r.coverage++
             r.rounds+=g.score[0]+g.score[1]
             for(const key of statKeys())r[key]+=stats[key]
+            r.points=window.individualRating(r)
           }
           r.history.push({o,i,g,won,gain,name:t.name,other:o.teams[g.pair[1-side]].name,score:[g.score[side],g.score[1-side]],stats})
         }
@@ -625,9 +633,9 @@ function archive(){
   champions.sort((a,b)=>b.o.date.localeCompare(a.o.date))
   return {player,club,champions}
 }
-function ordered(store){
-  const compare=(a,b)=>b.points-a.points||b.titles.length-a.titles.length||b.wins-a.wins||a.history.length-b.history.length
-  const list=[...store.values()].sort((a,b)=>compare(a,b)||a.id.localeCompare(b.id))
+function ordered(store,individual=false){
+  const compare=(a,b)=>individual?b.points-a.points:b.points-a.points||b.titles.length-a.titles.length||b.wins-a.wins||a.history.length-b.history.length
+  const list=[...store.values()].filter(r=>!individual||r.rounds>0).sort((a,b)=>compare(a,b)||a.id.localeCompare(b.id))
   list.forEach((r,i)=>r.place=i&&compare(r,list[i-1])===0?list[i-1].place:i+1)
   return list
 }
@@ -640,14 +648,14 @@ function standings(){
     return '<article class="card winner"><div class="cap">★ Campeón · '+esc(o.date.slice(0,10).split('-').reverse().join('/'))+'</div><h2>'+esc(t.name)+'</h2><b>'+esc(o.name)+'</b><p>'+esc(t.players.join(' · '))+'</p>'+row(esc(final.map)+' · '+final.score[champ]+' – '+final.score[1-champ],link('Final →','sala/'+o.id+'/'+(o.games.length-1)))+'</article>'
   }).join('')||panel('El primer título está en juego','Al confirmar la primera final aparecerá el campeón.'))+'</div>'
   const teams=mode==='club'
-  const rows=ordered(teams?data.club:data.player).map((r,i)=>{
+  const rows=ordered(teams?data.club:data.player,!teams).map((r,i)=>{
     const x=teams?state.clubs.find(t=>t.id===r.id):person(r.id)
     if(!x)return ''
-    return '<a class="rankrow" href="#'+(teams?'club':'perfil')+'/'+c.id+'/'+r.id+'"><strong>'+r.place+'</strong><span>'+portrait(x)+' '+esc(teams?x.name:x.nick)+'</span><span>'+r.history.length+'</span><span>'+r.wins+'</span><span>'+r.titles.length+'</span><strong>'+r.points+'</strong></a>'
+    return '<a class="rankrow" href="#'+(teams?'club':'perfil')+'/'+c.id+'/'+r.id+'"><strong>'+r.place+'</strong><span>'+portrait(x)+' '+esc(teams?x.name:x.nick)+'</span><span>'+(teams?r.history.length:r.coverage)+'</span><span>'+(teams?r.wins:(r.damage/r.rounds).toFixed(1))+'</span><span>'+(teams?r.titles.length:(r.kills/r.rounds).toFixed(2))+'</span><strong>'+(teams?r.points:r.points.toFixed(2))+'</strong></a>'
   }).join('')
-  return top+section(teams?'Equipos':'Jugadores')+'<p>10 puntos por victoria y 20 extra por título. Cada titular recibe los puntos del equipo. Solo cuentan partidas cerradas con identidad permanente. Se excluyen prácticas.</p>'+
-    (rows?'<div class="panel ranks"><div class="rankrow cap"><span>#</span><span>Nombre</span><span>PJ</span><span>PG</span><span>Copas</span><span>Pts</span></div>'+rows+'</div>':panel('Sin resultados todavía','Creá un equipo con cuentas de correo e inscribilo en una copa. El ranking se actualiza al cerrar cada partida.'))+
-    '<p class="legend">PJ = partidas jugadas · PG = victorias. Desempate por títulos, victorias y menos partidas. Si persiste el empate, comparten puesto.</p>'
+  return top+section(teams?'Equipos':'Jugadores')+(teams?'<p>10 puntos por victoria y 20 extra por título.</p>':'<p>Rating individual por ronda. Solo incluye partidas oficiales con estadísticas y perfil permanente.</p>')+
+    (rows?'<div class="panel ranks"><div class="rankrow cap"><span>#</span><span>Nombre</span><span>PJ</span><span>'+(teams?'PG':'ADR')+'</span><span>'+(teams?'Copas':'K/R')+'</span><span>'+(teams?'Pts':'Rating')+'</span></div>'+rows+'</div>':panel('Sin resultados todavía','Creá un equipo con cuentas de correo e inscribilo en una copa. El ranking individual se actualiza al cargar estadísticas.'))+
+    (teams?'<p class="legend">PJ = partidas jugadas · PG = victorias. Desempate por títulos, victorias y menos partidas. Si persiste el empate, comparten puesto.</p>':'<p>PJ con estadísticas · ADR = daño por ronda · K/R = bajas por ronda.</p>')
 }
 function clubHistory(){
   const t=state.clubs.find(x=>x.id===location.hash.split('/')[2])
@@ -658,11 +666,11 @@ function record(type,id){
   const store=archive()[type],r=store.get(id)
   if(!r)return panel('Historial competitivo','Todavía no hay partidas cerradas que sumen puntos.')
   const badges=['Debut',...(r.wins?['Primera victoria']:[]),...(r.wins>=5?['5 victorias']:[]),...(r.titles.length?['★ Campeón']:[]),...(r.mvp>=5?['5 MVP de ronda']:[])]
-  return metrics([['Puesto','#'+ordered(store).find(x=>x.id===id).place],['Puntos',r.points],['Victorias',r.wins+' / '+r.history.length],['Títulos',r.titles.length]])+
+  return metrics([['Puesto',type==='player'&&!r.rounds?'—':'#'+ordered(store,type==='player').find(x=>x.id===id).place],[type==='player'?'Rating':'Puntos',type==='player'&&!r.rounds?'—':r.points],['Victorias',r.wins+' / '+r.history.length],['Títulos',r.titles.length]])+
     '<div class="actions">'+badges.map(tag).join(' ')+'</div>'+
     (r.titles.length?section('Trofeos')+'<div class="grid">'+r.titles.map(o=>'<a class="card winner trophy" href="#cuadro/'+o.id+'">'+icon('torneos')+'<div><b>'+esc(o.name)+'</b><small>'+date(o)+'</small></div></a>').join('')+'</div>':'')+
     (type==='player'?section('Estadísticas individuales')+(r.coverage?metrics(statLine(r))+'<p>Datos de carga manual en '+r.coverage+' de '+r.history.length+' partidas. ADR y HS se calculan sobre los totales registrados.</p>':'<p>Sin datos individuales. Los resultados del equipo no se usan para estimar bajas.</p>'):'')+
-    section('Últimas partidas')+panel('Historial',r.history.map(h=>row('<b>'+esc(h.name)+' '+h.score.join(' – ')+' '+esc(h.other)+'</b><br><small>'+esc(h.o.name)+' · '+esc(h.g.map)+' · +'+h.gain+' pts'+(h.stats?' · '+h.stats.kills+' bajas / '+h.stats.deaths+' muertes':'')+'</small>',link(h.won?'Victoria →':'Derrota →','sala/'+h.o.id+'/'+h.i))).join(''))
+    section('Últimas partidas')+panel('Historial',r.history.map(h=>row('<b>'+esc(h.name)+' '+h.score.join(' – ')+' '+esc(h.other)+'</b><br><small>'+esc(h.o.name)+' · '+esc(h.g.map)+(type==='club'?' · +'+h.gain+' pts':'')+(h.stats?' · '+h.stats.kills+' bajas / '+h.stats.deaths+' muertes':'')+'</small>',link(h.won?'Victoria →':'Derrota →','sala/'+h.o.id+'/'+h.i))).join(''))
 }
 function scoreboard(g){
   if(!g.score)return ''
