@@ -40,6 +40,7 @@ async function refresh(poll=false){
       return
     }
     if(poll&&JSON.stringify(next)===JSON.stringify(state)&&!Array.from(document.querySelectorAll('[data-until]')).some(x=>Number(x.dataset.until)<=Date.now()))return
+    if(poll&&next.user==='admin'&&document.querySelector('#cms'))return
     if(poll&&(modal.open||busy||document.activeElement.matches('input:not(#chat),select')))return
     const draft=$('#chat')?.value, typing=document.activeElement.id==='chat', caret=$('#chat')?.selectionStart
     const prior=poll&&state?JSON.stringify(feed()):''
@@ -350,7 +351,7 @@ async function submit(action,values={}){
     if(action==='start')location.hash='cuadro/'+c.id
     if(action==='score'||action==='report')window.scrollTo?.(0,0)
     if((action==='login'||action==='register')&&person()&&page==='inicio')location.hash='perfil/'+c.id
-    if(action==='login'&&admin)location.hash='admin'
+    if(action==='login'&&admin&&page!=='admin')location.hash='admin'
     if(action==='login'&&!admin&&!person()&&page!=='invitar'&&feed().length)location.hash='avisos'
     if(action==='logout'&&page!=='invitar')location.hash='inicio'
     if(action==='accept')location.hash='equipos/'+c.id
@@ -402,11 +403,15 @@ document.addEventListener('click',e=>{
   }
   if(a==='create')return popup('Crear torneo',form(a,input('Nombre','name','text','Open Cup',48)+input('Fecha y hora argentina','date','datetime-local')+'<label>Equipos<select name="size"><option>8</option><option>4</option></select></label>'+input('Inscripción ARS','fee','number',25000)+input('Premio ARS','prize','number',150000),'Publicar localmente'))
   if(a==='absence')return popup('Ausencia · '+person(id).nick,'<p>Comprobá la ausencia antes de sancionar.</p>'+link('Ver historial','perfil/'+c.id+'/'+id)+form('penalty','<input type="hidden" name="person" value="'+esc(id)+'">'+choice('Días · 0 advertencia','days',[0,1,7,30],0)+input('Motivo','text','text','Ausencia en '+c.name+' · '+date(c),240),'Registrar'))
-  if(a==='avatar')return popup(b.textContent,form(a,'<label>PNG o JPG · hasta 4 MB<input type="file" name="photo" required accept="image/png,image/jpeg"></label><p>Se ajusta a un cuadrado de 144 píxeles. La imagen será pública en la web local.</p>','Guardar imagen'))
+  if(a==='avatar')return popup('Foto de jugador',form(a,logoInput(true).replace('Logo del equipo','Foto pública · opcional')+'<p>Se mostrará en tu ficha pública. Podés quitarla cuando quieras.</p>','Guardar foto'))
+  if(a==='removePhoto'&&confirm('¿Eliminar tu foto pública?'))return submit(a)
+  if(a==='removePhoto')return
+  if(a==='banner')return popup('Portada del equipo',form('teamBanner','<label>PNG o JPG horizontal<input type="file" name="photo" accept="image/png,image/jpeg" required></label>','Guardar portada')+btn('Quitar portada','noBanner'))
+  if(a==='noBanner')return submit('teamBanner',{image:''})
   if(a==='stats')return statsForm()
   if(a==='profile'){
     const x=person()
-    return popup('Tu perfil',form(a,input('Nickname','nick','text',x.nick,22)+badgeOptions('Avatar',x.icon)+optional('Descripción','bio',x.bio)+optional('SteamID64 sin verificar','steam',x.steam,17),'Guardar'))
+    return popup('Tu perfil',form(a,input('Nickname','nick','text',x.nick,22)+optional('País · dos letras, por ejemplo AR','country',x.country||'',2)+badgeOptions('Avatar',x.icon)+optional('Descripción','bio',x.bio)+optional('SteamID64 sin verificar','steam',x.steam,17),'Guardar'))
   }
   if(a==='club')return popup('Nuevo equipo',form(a,input('Nombre','name')+input('Sigla','tag','text','',5)+logoInput(false),'Crear equipo'))
   if(a==='emblem')return popup('Logo del equipo',form(a,logoInput(true),'Guardar logo'))
@@ -441,13 +446,17 @@ document.addEventListener('click',e=>{
   if(['pay','remove','start','ban'].includes(a)&&!confirm(b.textContent+' · '+(a==='ban'?'Vetar mapa':a==='start'?c.name:c.teams[id].name+(a==='pay'?' · '+money(due(c,c.teams[id])):''))+' ¿Confirmás?'))return
   submit(a,{team:id,map:id,person:id,side:id,key:id,invitation:id})
 })
-document.addEventListener('submit',e=>{
+document.addEventListener('submit',async e=>{
   e.preventDefault()
   const a=e.target.dataset.action
   if(a==='club'){
     const {name,tag,photo}=e.target.elements
     const values={name:name.value,tag:tag.value,icon:'Escudo'}
     return photo.files.length?sendImage(a,photo.files[0],values):submit(a,values)
+  }
+  if(a==='teamBanner'){
+    try{return submit(a,{image:await window.siteImage(e.target.elements.photo.files[0])})}
+    catch(error){$('#form .error').textContent=error.message;return}
   }
   if(a==='avatar'||a==='emblem')return sendImage(a,e.target.elements.photo.files[0])
   if(a==='series'&&!confirm('¿Publicar todas las fechas en esta plataforma local?'))return
@@ -598,7 +607,7 @@ function profilePage(){
   const matches=state.cups.filter(o=>o.teams.some(x=>x.ids?.includes(me.id)))
   const penalties=state.penalties.filter(x=>x.id===me.id)
   return '<section class="identity"><div class="row">'+portrait(me)+'<div><div class="cap">'+(window.teamLogo?.(t)||'')+esc(t?.name||'Agente libre')+'</div><h2>'+esc(me.nick)+'</h2></div></div><p>'+esc(me.bio)+'</p>'+
-    '<div class="actions">'+(own?btn('Editar perfil','profile','','primary')+btn('Subir avatar','avatar')+link('Mi equipo','equipos/'+c.id):'')+
+    '<div class="actions">'+(own?btn('Editar perfil','profile','','primary')+btn(me.picture?'Cambiar foto':'Subir foto','avatar')+(me.picture?btn('Quitar foto','removePhoto'):'')+'<a class="btn" href="/jugadores#perfil/0/'+me.id+'">Ver ficha pública ↗</a>'+link('Mi equipo','equipos/'+c.id):'')+
     (admin?btn('Aplicar sanción','penalty',me.id):'')+'</div>'+
     (own||admin?'<p>'+esc(me.email)+' · SteamID64 '+esc(me.steam||'pendiente')+' · Sin verificar</p>':'')+'</section>'+
     record('player',me.id)+section('Trayectoria')+panel(t?t.name:'Sin equipo',me.history.map(h=>row((window.teamLogo?.(state.clubs.find(x=>x.name===h.name))||'')+esc(h.name),stamp(h.since)+' — '+(h.until?stamp(h.until):'Actual'))).join('')||'Sin historial',t)+
@@ -623,7 +632,7 @@ function clubsPage(){
     const code=t.invite?.expires>Date.now()?t.invite.code:null
     const url=code?location.origin+'/#invitar/'+c.id+'/'+code:''
     return panel(t.name,link('Historial →','club/'+c.id+'/'+t.id,'cap')+'<div class="row">'+(t.picture?'':portrait(t))+tag(t.tag)+'<b>'+(t.members.length-t.bench.length)+'/5 titulares · '+t.bench.length+' suplentes</b></div>'+members+
-    (captain?'<br>'+btn(t.picture?'Cambiar logo':'Subir logo','emblem')+' '+btn(code?'Renovar invitación':'Generar invitación','invite')+(code?'<p>Válida por 24 horas para una persona en esta PC. Renovarla invalida el enlace anterior.</p><input readonly aria-label="Enlace" value="'+esc(url)+'">'+btn('Copiar enlace','copy'):''):'') ,t)
+    (captain?'<br>'+btn(t.picture?'Cambiar logo':'Subir logo','emblem')+' '+btn('Portada','banner')+' <a class="btn" href="/equipos#club/'+t.id+'">Ver ficha pública ↗</a>'+' '+btn(code?'Renovar invitación':'Generar invitación','invite')+(code?'<p>Válida por 24 horas para una persona en esta PC. Renovarla invalida el enlace anterior.</p><input readonly aria-label="Enlace" value="'+esc(url)+'">'+btn('Copiar enlace','copy'):''):'') ,t)
   }).join('')
   return top+'<div class="club-list">'+cards+'</div>'+(admin?section('Comunidad')+panel('Perfiles',state.people.map(p=>row(portrait(p)+' '+esc(p.nick),link('Ver perfil','perfil/'+c.id+'/'+p.id))).join('')||'Todavía no hay cuentas con correo.'):'')
 }
@@ -672,7 +681,7 @@ async function sendImage(action,file,values={}){
     if(!file||file.size>4194304||!['image/png','image/jpeg'].includes(file.type))throw Error()
     const img=await createImageBitmap(file)
     const canvas=document.createElement('canvas')
-    const size=action==='avatar'?144:512
+    const size=512
     canvas.width=canvas.height=size
     const k=size/Math.max(img.width,img.height)
     canvas.getContext('2d').drawImage(img,(size-img.width*k)/2,(size-img.height*k)/2,img.width*k,img.height*k)
@@ -835,9 +844,13 @@ function monthPage(){
 }
 function office(){
   const key=location.hash.split('/')[2]||'home'
-  const tabs=[['home','Resumen'],['finance','Finanzas'],['calendar','Calendario'],['users','Comunidad'],['support','Soporte'],['audit','Registro']]
+  const tabs=[['home','Resumen'],['content','Contenido'],['finance','Finanzas'],['calendar','Calendario'],['users','Comunidad'],['support','Soporte'],['audit','Registro']]
   const top='<div class="actions office">'+tabs.map(([id,title])=>link(title,'admin/'+c.id+'/'+id,'btn '+(key===id?'primary':''))).join('')+'</div>'
   const cups=state.cups
+  if(key==='content'){
+    queueMicrotask(()=>window.openEditor?.())
+    return top+'<section id="cms">Abriendo el editor…</section>'
+  }
   if(key==='finance')return top+monthPage()
   if(key==='calendar')return top+section('Calendario')+'<p>Entrá a una copa y elegí Repetir torneo para generar nuevas fechas.</p>'+panel('Hora argentina',cups.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(o=>row('<b>'+esc(isPractice(o)?o.name.replace(/ · Práctica$/,''):o.name)+'</b> '+(isPractice(o)?tag('Práctica'):'')+'<br>'+date(o),tag(status(o))+link('Gestionar','copa/'+o.id)+btn('Eliminar torneo','deleteCup',o.id,'danger'))).join(''))
   if(key==='users'){
@@ -850,7 +863,7 @@ function office(){
     return top+section('Soporte')+[false,true].map(done=>panel(done?'Resueltos':'Abiertos',all.filter(x=>!!x.t.response===done).map(({o,t})=>row('<b>'+esc(o.name)+' · #'+(t.id+1)+' · '+esc(t.actor)+'</b><p>'+esc(t.text)+'</p>',link('Ver ticket','sala/'+o.id+'/'+t.game+'/ticket/'+t.id))).join('')||'Sin tickets')).join('')
   }
   if(key==='audit'){
-    const labels={deleteCup:'Torneo eliminado',stats:'Estadísticas',pay:'Pago',chat:'Mensaje',ready:'Check-in',remove:'Baja',series:'Serie',create:'Alta de torneo',practice:'Práctica',start:'Sorteo',penalty:'Sanción',revoke:'Revocación',backup:'Copia',rules:'Reglamento',reply:'Respuesta',reopen:'Reapertura',coupon:'Cupón',toggleCoupon:'Cambio de cupón',score:'Resultado',resolve:'Resolución',expense:'Gasto',voidExpense:'Anulación',payout:'Premio',edit:'Edición',pause:'Pausa',ban:'Veto',side:'Lado',schedule:'Programación',ticket:'Ticket',leaveQueue:'Lista de espera'}
+    const labels={sitePublish:'Publicación de contenido',deleteCup:'Torneo eliminado',stats:'Estadísticas',pay:'Pago',chat:'Mensaje',ready:'Check-in',remove:'Baja',series:'Serie',create:'Alta de torneo',practice:'Práctica',start:'Sorteo',penalty:'Sanción',revoke:'Revocación',backup:'Copia',rules:'Reglamento',reply:'Respuesta',reopen:'Reapertura',coupon:'Cupón',toggleCoupon:'Cambio de cupón',score:'Resultado',resolve:'Resolución',expense:'Gasto',voidExpense:'Anulación',payout:'Premio',edit:'Edición',pause:'Pausa',ban:'Veto',side:'Lado',schedule:'Programación',ticket:'Ticket',leaveQueue:'Lista de espera'}
     return top+section('Registro administrativo')+panel('Últimas 300 acciones de gestión',(state.audit||[]).map(x=>row('<b>'+esc(labels[x.action]||x.action)+'</b><br>'+esc(person(x.detail)?.nick||x.detail),stamp(x.time))).join('')||'Todavía no hay acciones registradas.')
   }
   return top+dashboard()

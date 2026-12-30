@@ -17,12 +17,26 @@ export function directory(db){
   function savePicture(d,entity,p){
     check(typeof p.image==='string')
     const bytes=Buffer.from(p.image,'base64')
-    const size=p.action==='avatar'?144:512
+    const size=512
     check(bytes.length<=(size===144?150000:1150000)&&bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'&&bytes.length>32&&bytes.readUInt32BE(16)===size&&bytes.readUInt32BE(20)===size,'Imagen inválida')
     entity.picture=randomUUID()
     db.exec('BEGIN')
     try{
       db.prepare('INSERT OR REPLACE INTO pictures VALUES(?,?)').run(entity.id,bytes)
+      save(d)
+      db.exec('COMMIT')
+    }catch(error){db.exec('ROLLBACK');throw error}
+  }
+  function moderate({id,field,version}){
+    check(['picture','banner'].includes(field)&&typeof version==='string'&&version)
+    const d=read()
+    const entity=[...d.people,...d.clubs].find(x=>x.id===id)
+    check(entity&&entity[field]===version,'La imagen cambió. Actualizá antes de continuar.')
+    delete entity[field]
+    db.exec('BEGIN')
+    try{
+      if(field==='picture')db.prepare('DELETE FROM pictures WHERE id=?').run(id)
+      else db.prepare('DELETE FROM media WHERE id=?').run(version)
       save(d)
       db.exec('COMMIT')
     }catch(error){db.exec('ROLLBACK');throw error}
@@ -60,12 +74,20 @@ export function directory(db){
       x.revoked=now
     }else{
       check(me,'Usá una cuenta de correo para gestionar un equipo')
-      if(p.action==='profile'){
+      if(p.action==='removePhoto'){
+        delete me.picture
+        db.prepare('DELETE FROM pictures WHERE id=?').run(me.id)
+      }else if(p.action==='teamBanner'){
+        check(owner)
+        club.banner=p.banner
+      }else if(p.action==='profile'){
         const nick=field(p.nick,22)
         check(d.people.every(x=>x===me||unique(nick,x.nick)),'Nickname ocupado')
         check(!p.steam||/^7656\d{13}$/.test(p.steam),'Ingresá los 17 dígitos de SteamID64')
         check(['Fuego','Rayo','Estrella','Escudo'].includes(p.icon))
-        Object.assign(me,{nick,steam:p.steam||'',bio:p.bio?field(p.bio,200):'',icon:p.icon})
+        const country=p.country?field(p.country,2).toUpperCase():''
+        check(!country||/^[A-Z]{2}$/.test(country),'Usá el código de país de dos letras.')
+        Object.assign(me,{nick,country,steam:p.steam||'',bio:p.bio?field(p.bio,200):'',icon:p.icon})
       }else if(p.action==='club'){
         check(!club&&!blocked(d,user))
         const name=field(p.name),tag=field(p.tag,5).toUpperCase()
@@ -124,5 +146,5 @@ export function directory(db){
     ids.forEach((id,i)=>p['player'+i]=d.people.find(x=>x.id===id).nick)
     return {club:t.id,ids}
   }
-  return {account,state,change,roster,upload,picture}
+  return {account,state,change,roster,upload,picture,moderate}
 }

@@ -53,6 +53,8 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
     await post(admin,'pay',{team:i})
     await post(caps[i],'ready',{team:i})
   }
+  assert.equal((await request(caps[0],{action:'siteRead'})).status,400)
+  assert.equal((await request(caps[0],{action:'sitePublish',rev:0,data:{}})).status,400)
   const reserve=await login('suplente')
   await post(reserve,'wait',{name:'Reserva',player0:'a',player1:'b',player2:'c',player3:'d',player4:'e'})
   assert.equal((await cup()).queue.length,0)
@@ -423,4 +425,36 @@ test('Semana argentina, desempate individual y prácticas separadas',async()=>{
   assert.match(window.weeklyBoard([cup],5,now+7*86400000),/Todavía/)
   delete match.stats
   assert.match(window.weeklyBoard([cup],5,now),/Todavía/)
+})
+import {editorial} from './editorial.mjs'
+import {example} from './demo.mjs'
+test('Contenido editorial separado, con recuperación y enlaces validados',()=>{
+  const db=new DatabaseSync(':memory:')
+  try{
+    const site=editorial(db)
+    const {data,rev,schema}=site.manage({action:'siteRead'})
+    const index=Object.keys(schema).find(id=>schema[id].text==='Adictos al')
+    assert(index)
+    data.copy[index]='Liga <script>alert(1)</script>'
+    data.news=[{title:'Copa demo',text:'Prueba',url:'javascript:alert(1)'}]
+    assert.throws(()=>site.manage({action:'siteDraft',rev,data}))
+    data.news[0].url='/torneos'
+    data.hidden=['stream-panel']
+    site.manage({action:'siteDraft',rev,data})
+    assert(!site.render('web/inicio.html').includes('Copa demo'))
+    const preview=site.render('web/inicio.html',true)
+    assert(preview.includes('Copa demo')&&preview.includes('Liga &lt;script&gt;'))
+    assert(preview.includes('hidden class="content-panel stream-panel"'))
+    assert.throws(()=>site.manage({action:'sitePublish',rev,data}))
+    site.manage({action:'sitePublish',rev:1,data})
+    assert(site.render('web/inicio.html').includes('Copa demo'))
+    site.manage({action:'siteRevert',rev:2})
+    assert(!site.render('web/inicio.html',true).includes('Copa demo'))
+    assert(site.render('web/inicio.html').includes('Copa demo'))
+  }finally{db.close()}
+})
+test('La exhibición contiene siete resultados y diez estadísticas por partida',()=>{
+  const cup=example()
+  assert(cup.practice&&cup.games.length===7&&cup.games.every(g=>g.stats.length===10&&g.score))
+  assert.equal(new Set(cup.teams.flatMap(t=>t.players)).size,40)
 })

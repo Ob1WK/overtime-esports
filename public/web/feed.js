@@ -61,6 +61,18 @@ window.weeklyBoard=function(cups,limit=Infinity,now=Date.now(),selected='',clubs
 
 ;(()=>{
 if(!document.querySelector(".nav"))return
+if(location.search==='?preview=1')document.addEventListener('click',e=>{
+  const a=e.target.closest('a')
+  if(a&&a.origin===location.origin&&a.pathname!=='/panel'&&!a.search)a.search='?preview=1'
+},true)
+const demo=location.search==='?demo=1'
+if(demo){
+  document.body.insertAdjacentHTML('afterbegin','<div class="preview-label">EXHIBICIÓN · Datos simulados · <a href="/inicio" id="leave-demo">Salir de la demo</a></div>')
+  document.addEventListener('click',e=>{
+    const link=e.target.closest('a')
+    if(link&&link.id!=='leave-demo'&&link.origin===location.origin&&link.pathname!=='/panel'&&!link.search)link.search='?demo=1'
+  },true)
+}
 const nav=document.querySelector('.nav')
 const toggle=document.querySelector('.menu-button')
 toggle.addEventListener('click',()=>{
@@ -74,6 +86,7 @@ function card(cup,champion,clubs){
   const team=cup.teams[cup.champ]
   item.href=!champion?'/torneos#copa/'+cup.id:team.club?'/equipos#club/'+team.club:'/equipos#plantel/'+cup.id+'/'+cup.champ
   item.className='competition'
+  if(!champion)item.insertAdjacentHTML('afterbegin',cupImage(cup.id))
   const date=cup.date.slice(0,10).split('-').reverse().join('/')
   const status=cup.champ!==null?'Finalizado':cup.games.length?'En juego':'Inscripción'
   const title=champion?cup.teams[cup.champ].name:cup.name
@@ -113,10 +126,11 @@ async function update(){
   if(pending || document.hidden)return
   pending=true
   try{
-    const response=await fetch('/api',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)})
+    const response=await fetch(demo?'/demo-data':'/api',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)})
     if(!response.ok)throw Error('API')
     latest=await response.json()
     display(latest)
+    extraContent(latest)
     const {cups,clubs=[]}=latest
     const board=document.getElementById('weekly')
     if(board){
@@ -141,6 +155,7 @@ async function update(){
       el.replaceChildren(...(nodes.length?nodes:empty.cloneNode(true).childNodes))
       feed.previous=signature
     }
+    applyCaptions()
   }catch{
     const board=document.getElementById('weekly')
     if(board&&!board.dataset.snapshot)board.textContent='No se pudo cargar el ranking. Reintentando…'

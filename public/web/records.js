@@ -31,32 +31,13 @@ function publicRecords({cups,clubs,people},route){
     return layout(header(cup.name,g.map+' · '+g.score.join(' – '),'/torneos#copa/'+cup.id,'Torneo')+badge(cup)+teamLink(cup,g.pair[0])+' vs. '+teamLink(cup,g.pair[1])+scores(cup,g))
   }
   if(kind==='copa'&&cup){
-    return layout(header('Counter-Strike 2',cup.name,'/torneos','Torneos')+badge(cup)+
+    return layout(cupImage(cup.id)+header('Counter-Strike 2',cup.name,'/torneos','Torneos')+badge(cup)+
       metrics([['Equipos',cup.teams.length+' / '+cup.size],['Premio','$'+cup.prize.toLocaleString('es-AR')],['Inscripción','$'+cup.fee.toLocaleString('es-AR')],['Fecha',esc(cup.date.replace('T',' · '))+' ART']])+
       (cup.champ===null?'<a class="primary-button" href="/panel#copa/'+cup.id+'">Ingresar a la copa →</a>':'Campeón · '+teamLink(cup,cup.champ))+
       '<h2>Resultados</h2>'+table(['Mapa','Equipo','Marcador','Rival'],cup.games.filter(g=>g.score).map(g=>[matchLink(cup,g),teamLink(cup,g.pair[0]),g.score.join(' – '),teamLink(cup,g.pair[1])]))+
       '<h2>Equipos</h2>'+table(['Nombre','Titulares'],cup.teams.map((t,n)=>[teamLink(cup,n),t.players.map((p,k)=>playerLink(cup,n,k)).join(' · ')])))
   }
-  if(kind==='perfil'||kind==='jugadores'){
-    const profile=kind==='perfil'&&people.find(p=>p.id===a)
-    const stats=total(),rows=[]
-    let name=profile?.nick,wins=0,titles=0
-    for(const o of cups)for(const [n,t] of o.teams.entries()){
-      const k=kind==='perfil'?t.ids?.indexOf(a):o===cup&&n===Number(a)?Number(b):-1
-      if(!Number.isInteger(k)||!t.players[k])continue
-      name??=t.players[k]
-      if(o.champ===n)titles++
-      for(const g of history(o,n).reverse()){
-        const s=total();add(s,g.stats?.[5*g.pair.indexOf(n)+k],g)
-        if(s.rounds)for(const key in stats)stats[key]+=s[key]
-        if(g.winner===n)wins++
-        rows.push([teamLink(o,n),...result(o,g,n),...line(s)])
-      }
-    }
-    if(name)return layout(header('Rendimiento acumulado',name,'/jugadores','Jugadores')+(cup?badge(cup):'')+
-      metrics([['Partidas',rows.length],['Victorias',wins],['Títulos',titles],...line(stats).map((v,i)=>[labels[i],v])])+
-      '<h2>Partida por partida</h2>'+table(['Equipo','Mapa','Rival','Resultado','Marcador',...labels],rows))
-  }
+  if(kind==='directory'||kind==='perfil'||kind==='jugadores')return pro({cups,clubs,people,route,tools:{esc,link,player,team,teamLink,playerLink,matchLink,practice,badge,total,add,labels,line,table,metrics,history,result,layout}})
   const teams=new Map()
   for(const t of clubs)teams.set('club/'+t.id,{name:t.name,club:t,entries:[]})
   for(const o of cups)o.teams.forEach((t,n)=>{
@@ -81,9 +62,10 @@ function publicRecords({cups,clubs,people},route){
         add(roster.get(key).s,s,g);add(stats,s,g)
       }
     })
-    return layout(header('Ficha del equipo',t.name,'/equipos','Equipos',t.club)+(t.demo?badge(t.entries[0].o):'')+
+    const profile=pro({cups,clubs,people,route,tools:{esc,link,player,team,teamLink,playerLink,matchLink,practice,badge,total,add,labels,line,table,metrics,history,result,layout}})(t,teams)
+    return layout(profile.hero+
       metrics([['Títulos',t.titles],['Victorias',t.wins],['Derrotas',t.games.length-t.wins],['Efectividad',t.games.length?Math.round(100*t.wins/t.games.length)+'%':'—'],['Puntos',t.points],['Bajas',stats.kills],['Muertes',stats.deaths],['MVP',stats.mvp]])+
-      (t.club?'<h2>Plantel actual</h2>'+t.club.members.map(mid=>link('/jugadores#perfil/0/'+mid,people.find(p=>p.id===mid)?.nick)).join(' · '):'')+
+      profile.more+
       '<h2>Jugadores</h2>'+table(['Nombre',...labels],[...roster.values()].map(r=>[r.link,...line(r.s)]))+
       '<h2>Partidas</h2>'+table(['Torneo','Mapa','Rival','Resultado','Marcador'],t.games.map(({o,n,g})=>[link('/torneos#copa/'+o.id,o.name),...result(o,g,n)])))
   }

@@ -1,3 +1,5 @@
+import {example} from './demo.mjs'
+import {editorial} from './editorial.mjs'
 import {credentials} from './auth.mjs'
 import {directory} from './clubs.mjs'
 import {snapshot} from './backup.mjs'
@@ -44,6 +46,8 @@ export function app(path){
   const audit=db.prepare('INSERT INTO audit(time,action,detail) VALUES(?,?,?)')
   const history=db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 300')
   const community=directory(db)
+  const site=editorial(db)
+  let exhibition
   // Keep retired IDs out of new links, even after deleting the last tournament.
   db.exec('CREATE TABLE IF NOT EXISTS retired_cups(id INTEGER PRIMARY KEY)')
   const add=db.prepare('INSERT INTO cups(id,data) SELECT max(id)+1,? FROM (SELECT 0 AS id UNION ALL SELECT max(id) FROM cups UNION ALL SELECT max(id) FROM retired_cups)')
@@ -57,6 +61,9 @@ export function app(path){
     files['/'+page]=files['/'+page+'/']='web/'+(page==='sponsorea'?'sponsor':page)+'.html'
   }
   for(const asset of ["fondo.png","font0.ttf","font1.ttf","font2.ttf","font3.ttf","font4.ttf","font5.ttf","fonts.css","logo.svg","mark.svg","site.css","sponsor.css","text.svg","feed.css","feed.js","records.js"])files['/web/'+asset]='web/'+asset
+  files['/editor.js']='editor.js'
+  files['/web/features.css']='web/features.css'
+  files['/web/profiles.js']='web/profiles.js'
   const mime={ttf:'font/ttf',html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml'}
   const server=http.createServer(async(req,res)=>{
     res.setHeader('Cache-Control','no-store')
@@ -65,8 +72,31 @@ export function app(path){
     const host='127.0.0.1:'+server.address().port
     try{
       check(req.headers.host===host)
-      if(req.method==='GET'&&Object.hasOwn(files,req.url)){
-        const file=files[req.url]
+      const cookie='ot'+server.address().port+'='
+      const key=req.headers.cookie?.split('; ').find(x=>x.startsWith(cookie))?.slice(cookie.length)
+      const session=sessions.get(key)
+      const user=session?.until>Date.now()?session.user:null
+      if(req.method==='GET'&&/^\/media\/[a-f0-9-]{36}$/.test(req.url)){
+        const bytes=site.media(req.url.slice(7))
+        check(bytes)
+        res.setHeader('Content-Type','image/jpeg')
+        return res.end(bytes)
+      }
+      const preview=req.url.endsWith('?preview=1')
+      const demo=req.url.endsWith('?demo=1')
+      const route=preview?req.url.slice(0,-10):demo?req.url.slice(0,-7):req.url
+      if(req.method==='GET'&&req.url==='/demo-data'){
+        exhibition??={id:1,...view(example(),null)}
+        res.setHeader('Content-Type','application/json')
+        return res.end(JSON.stringify({cups:[exhibition],people:[],clubs:[]}))
+      }
+      if(req.method==='GET'&&Object.hasOwn(files,route)){
+        const file=files[route]
+        if(file.startsWith('web/')&&file.endsWith('.html')){
+          check(!preview||user==='admin','Ingresá como administrador para ver el borrador.')
+          res.setHeader('Content-Type',mime.html)
+          return res.end(site.render(file,preview))
+        }
         res.setHeader('Content-Type',mime[file.split('.').pop()])
         return res.end(readFileSync(new URL('./public/'+file,import.meta.url)))
       }
@@ -78,10 +108,6 @@ export function app(path){
       }
       res.setHeader('Content-Type','application/json')
       check(req.url==='/api')
-      const cookie='ot'+server.address().port+'='
-      const key=req.headers.cookie?.split('; ').find(x=>x.startsWith(cookie))?.slice(cookie.length)
-      const session=sessions.get(key)
-      const user=session?.until>Date.now()?session.user:null
       const send=o=>res.end(JSON.stringify(o))
       if(req.method==='GET')return send({revision:8,user,audit:user==='admin'?history.all():undefined,...community.state(user),cups:all.all().map(row=>({id:row.id,...view(JSON.parse(row.data),user)}))})
       check(req.method==='POST'&&req.headers.origin==='http://'+host&&req.headers['content-type']==='application/json')
@@ -101,6 +127,24 @@ export function app(path){
       function record(detail=''){
         if(user==='admin')audit.run(Date.now(),p.action,String(detail))
       }
+      if(['siteUpload','siteRead','siteDraft','siteDiscard','siteRevert','sitePublish'].includes(p.action)){
+        check(user==='admin')
+        const result=site.manage(p)
+        if(p.action==='sitePublish')record('Web · versión '+result.rev)
+        return send(result)
+      }
+      if(p.action==='moderateImage'){
+        check(user==='admin')
+        community.moderate(p)
+        record(p.id+' · '+p.field)
+        return send({ok:true})
+      }
+      if(p.action==='teamBanner'){
+        check(community.state(user).clubs.some(t=>t.captain===user),'Solo el capitán puede cambiar la portada.')
+        community.change(user,{action:'teamBanner',banner:p.image?site.upload(p.image):''})
+        return send({ok:true})
+      }
+      if(p.action==='removePhoto'){community.change(user,{action:'removePhoto'});return send({ok:true})}
       if(p.action==='deleteCup'){
         check(user==='admin','Solo la administración puede eliminar torneos.')
         check(Number.isSafeInteger(p.id)&&p.id>0,'Torneo inválido.')
