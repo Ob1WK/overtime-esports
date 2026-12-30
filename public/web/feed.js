@@ -21,24 +21,41 @@ function card(cup,champion){
   }
   return item
 }
-const feeds=document.querySelectorAll('[data-feed]')
+const feeds=[...document.querySelectorAll('[data-feed]')].map(el=>({
+  el,empty:el.cloneNode(true),previous:null
+}))
+let pending=false
 async function update(){
-  const response=await fetch('/api')
-  if(!response.ok)throw Error('API')
-  const state=await response.json()
-  const cups=state.cups.filter(c=>!c.practice && !c.log.some(e=>e.label==='Práctica creada con pagos ficticios'))
-  const active=cups.filter(c=>c.champ===null).sort((a,b)=>a.date.localeCompare(b.date))
-  const past=cups.filter(c=>c.champ!==null).sort((a,b)=>b.date.localeCompare(a.date))
-  const winners=past.filter(c=>c.teams[c.champ] && c.games.at(-1)?.score)
-  for(const el of feeds){
-    const key=el.dataset.feed
-    const list={active,past,winners}[key]
-    if(!list.length)continue
-    el.className='competition-list'
-    const shown=document.querySelector('.hero-section')?list.slice(0,4):list
-    el.replaceChildren(...shown.map(c=>card(c,key==='winners')))
-  }
+  if(pending || document.hidden)return
+  pending=true
+  try{
+    const response=await fetch('/api',{cache:'no-store',signal:AbortSignal.timeout(10000)})
+    if(!response.ok)throw Error('API')
+    const {cups}=await response.json()
+    const active=cups.filter(c=>c.champ===null).sort((a,b)=>a.date.localeCompare(b.date))
+    const past=cups.filter(c=>c.champ!==null).sort((a,b)=>b.date.localeCompare(a.date))
+    const winners=past.filter(c=>c.teams[c.champ])
+    for(const feed of feeds){
+      const {el,empty}=feed
+      const key=el.dataset.feed
+      const list={active,past,winners}[key]
+      const shown=document.querySelector('.hero-section')?list.slice(0,4):list
+      const nodes=shown.map(c=>card(c,key==='winners'))
+      const signature=nodes.map(n=>n.outerHTML).join('')
+      if(signature===feed.previous)continue
+      el.className=nodes.length?'competition-list':empty.className
+      el.replaceChildren(...(nodes.length?nodes:empty.cloneNode(true).childNodes))
+      feed.previous=signature
+    }
+  }catch{
+    for(const {el,previous} of feeds){
+      if(previous===null)el.textContent='No se pudieron cargar los datos. Reintentando…'
+    }
+  }finally{pending=false}
 }
-if(feeds.length)update().catch(()=>{
-  for(const el of feeds)el.textContent='No se pudieron cargar los datos. Recargá la página para reintentar.'
-})
+if(feeds.length){
+  update()
+  setInterval(update,5000)
+  document.addEventListener('visibilitychange',update)
+  window.addEventListener('focus',update)
+}
