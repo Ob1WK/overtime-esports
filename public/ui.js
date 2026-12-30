@@ -85,7 +85,7 @@ $('#rail').onclick=e=>{if(e.target.closest('a'))closeRail()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeRail()})
 function shell(){
   const entries=[['inicio','Inicio'],['torneos','Torneos'],['partidas','Partidas'],['cuadro','Cuadro'],['ranking','Ranking'],['equipos','Equipos'],['jugadores','Jugadores'],...(person()?[['perfil','Mi perfil']]:[]),...(user?[['avisos','Avisos']]:[]),...(admin?[['admin','Administrar']]:[])]
-  const active=page==='perfil'&&location.hash.split('/')[2]!==undefined&&location.hash.split('/')[2]!==user?'jugadores':({sala:'partidas',copa:'torneos',club:'equipos',invitar:'equipos'})[page]||page
+  const active=page==='perfil'&&location.hash.split('/')[2]!==undefined&&location.hash.split('/')[2]!==user?'jugadores':({sala:'partidas',copa:'torneos',plantel:'equipos',club:'equipos',invitar:'equipos'})[page]||page
   const count=user?feed().length:0
   const live=state.cups.reduce((s,o)=>s+o.games.filter(g=>ready(g)&&!g.score).length,0)
   $('#nav').innerHTML=entries.map(([key,title])=>{
@@ -125,13 +125,14 @@ function fixtures(){
   return state.cups.flatMap(o=>o.games.flatMap((g,i)=>ready(g)?[{o,g,i}]:[]))
 }
 function matches(list){
-  return '<div class="matchlist">'+list.map(({o,g,i})=>'<a class="fixture" href="#sala/'+o.id+'/'+i+'"><small>'+esc(o.name)+' · #'+(i+1)+'</small><div>'+g.pair.map((n,j)=>'<span>'+symbol(o.teams[n])+esc(o.teams[n].name)+'<b>'+(g.score?.[j]??'–')+'</b></span>').join('')+'</div><div class="matchfoot">'+flag(gameState(g))+'<small>'+esc(g.map||'BO1')+'</small>'+icon('arrow')+'</div></a>').join('')+'</div>'
+  return '<div class="matchlist">'+list.map(({o,g,i})=>'<a class="fixture" href="#sala/'+o.id+'/'+i+'"><small>'+esc(o.name)+' · #'+(i+1)+'</small><div>'+g.pair.map((n,j)=>'<span>'+symbol(o.teams[n])+esc(o.teams[n].name)+'<b>'+(g.score?.[j]??'–')+'</b></span>').join('')+'</div><div class="matchfoot">'+flag(gameState(g))+'<small>'+esc(g.map||'BO1')+'</small><b>'+(g.score?'Ver resultado':g.chat?'Entrar a sala':'Ver sala')+' →</b>'+'</div></a>').join('')+'</div>'
 }
 function matchCenter(){
   const all=fixtures(),mode=location.hash.split('/')[2]||'live'
-  const list=all.filter(({g})=>mode==='end'?g.score:mode==='mine'?g.chat&&!admin:!g.score)
-  return '<div class="cap">Centro de competición</div><h1>Partidas</h1><div class="actions tabs">'+[['live','Salas abiertas'],['end','Finalizadas'],...(user&&!admin?[['mine','Mis partidas']]:[])].map(([k,t])=>link(t,'partidas/'+c.id+'/'+k,'btn '+(mode===k?'primary':''))).join('')+'</div>'+
-    (list.length?matches(list):panel('Sin partidas en esta sección',link('Explorar torneos','torneos/'+c.id)))
+  const mine=all.filter(({g,o})=>!g.score&&g.pair.some(n=>o.teams[n].mine))
+  const list=all.filter(({g,o})=>mode==='end'?g.score:mode==='mine'?g.pair.some(n=>o.teams[n].mine):!g.score&&!g.pair.some(n=>o.teams[n].mine))
+  return '<div class="cap">Centro de competición</div><h1>Partidas</h1>'+(mine.length&&mode==='live'?panel('Tu próxima partida',matches(mine)):'')+'<div class="actions tabs">'+[['live','Salas abiertas'],['end','Finalizadas'],...(user&&!admin?[['mine','Mis partidas']]:[])].map(([k,t])=>link(t,'partidas/'+c.id+'/'+k,'btn '+(mode===k?'primary':''))).join('')+'</div>'+
+    (list.length?matches(list):mine.length&&mode==='live'?'':panel('Sin partidas en esta sección',link('Explorar torneos','torneos/'+c.id)))
 }
 function cards(list=state.cups){
   return '<div class="grid cups">'+list.map(o=>'<a class="event" href="#copa/'+o.id+'"><div class="poster art'+(o.id%3)+'">'+flag(status(o))+'<small>CS2 &nbsp; 5V5</small>'+icon(o.id%3===0?'target':o.id%3===1?'torneos':'cuadro')+'</div><div class="details"><h3>'+esc(o.name)+'</h3><small>'+icon('calendar')+date(o)+'</small><div class="entry"><b>'+icon('torneos')+money(o.prize)+'</b><span>'+icon('equipos')+o.teams.length+' / '+o.size+'</span></div><progress value="'+o.teams.length+'" max="'+o.size+'"></progress><div class="spread"><small>'+(o.fee?money(o.fee)+' por equipo':'Inscripción gratis')+'</small>'+icon('arrow')+'</div></div></a>').join('')+'</div>'
@@ -202,6 +203,42 @@ function scorePanel(g){
   const notes=admin?'Tu carga define el resultado oficial.':'Respetá el orden de los equipos. Si los dos capitanes coinciden, el ganador avanza automáticamente.'
   return panel(admin?'Resultado manual':'Informar resultado',reports+'<p>'+notes+'</p>'+form(admin?'score':'report',input(team(g.pair[0]),'a','number')+input(team(g.pair[1]),'b','number'),admin?'Confirmar resultado':'Enviar marcador'))
 }
+function rosterCard(){
+  const t=c.teams[index]
+  if(!t)return clubsPage()
+  const games=c.games.filter(g=>ready(g)&&g.pair.includes(index))
+  return '<a class="cap" href="/ganadores">← Ganadores</a>'+
+    '<section class="identity"><div class="row">'+symbol(t)+'<h1>'+team(index)+'</h1></div>'+esc(c.name)+(index===c.champ?' · Campeón':'')+'</section>'+
+    metrics([['Jugadas',games.filter(g=>g.score).length],['Victorias',games.filter(g=>g.winner===index).length]])+
+    panel('Plantel',t.players.map((p,k)=>link(p,t.ids?.[k]?'perfil/'+c.id+'/'+t.ids[k]:'jugadores/'+c.id+'/'+index+'/'+k,'playerlink')).join(''))+
+    section('Partidas')+matches(games.reverse().map(g=>({o:c,g,i:c.games.indexOf(g)})))
+}
+function gameGuide(g,turn,can){
+  const steps=['Veto de mapas',...(c.side?['Elegir lado']:[]),'Jugar y reportar','Resultado']
+  const step=g.score?steps.length-1:!g.map?0:c.side&&!g.side?1:steps.length-2
+  let title,info
+  if(g.score){
+    title='Ganó '+team(g.winner)
+    info=esc(g.map)+' · '+g.score.join(' – ')+' · '+link('Ver cuadro','cuadro/'+c.id)
+  }else if(g.paused){
+    title='Partida pausada'
+    info=admin?'Reanudá la partida para continuar.':'Esperá a que la organización reanude la partida.'
+  }else if(!g.map){
+    title=can?(admin?'Veto de '+team(turn):'Tu turno de vetar'):'Turno de '+team(turn)
+    info=(can?'Elegí el mapa que querés eliminar. ':'Esperá a que el capitán descarte un mapa. ')+'Se juega el último que quede.'
+  }else if(c.side&&!g.side){
+    title=admin||c.teams[g.pair[0]].mine?'Elegí el lado inicial':'Esperando a '+team(g.pair[0])
+    info=esc(g.map)+' · '+team(g.pair[0])+' elige entre CT (defensa) y T (ataque).'
+  }else if(g.disputed||(!admin&&g.myReport)){
+    title=g.disputed?'Resultado en revisión':'Marcador enviado'
+    info=g.disputed?'Los resultados difieren. La organización define el marcador.':'Falta la confirmación del rival.'
+  }else{
+    title='Mapa confirmado · '+esc(g.map)
+    info=g.chat?'Coordiná el acceso al servidor por el chat. Cuando termine la partida, cargá el marcador abajo.':'Esperando el resultado de los capitanes.'
+  }
+  return '<div class="gameguide"><ol>'+steps.map((s,k)=>'<li class="'+(k===step?'current':k<step?'done':'')+'">'+(k<step?'✓':k+1)+' · '+s+'</li>').join('')+'</ol><h2>'+title+'</h2><p>'+info+'</p></div>'
+}
+
 function room(){
   const g=c.games[index]
   if(!g||!ready(g))return bracket()
@@ -211,8 +248,8 @@ function room(){
   const chat=g.chat?panel('Chat privado de la sala','<div class="chat">'+g.chat.map(m=>'<b>'+esc(m.actor)+'</b> <time>'+time(m.time)+'</time><p>'+esc(m.text)+'</p>').join('')+'</div>'+
     form('chat','<input id="chat" name="text" placeholder="Mensaje a la sala" required maxlength="300">','Enviar','class="row"')+'<br>'+btn('Abrir ticket','ticket')):panel('Sala pública','Solo los capitanes de este cruce y la organización pueden acceder al chat.')
   return heading()+'<div class="spread matchheading"><h2>Partida '+(index+1)+'</h2>'+flag(gameState(g))+'</div>'+
-    '<div class="panel versus">'+matchTeam(g.pair[0])+'<h2><strong>'+(g.score?.join(' : ')||'VS')+'</strong></h2>'+matchTeam(g.pair[1])+'</div>'+rosters(g)+'<div class="columns"><div>'+
-    (admin&&!g.score?'<div class="controls">'+btn(g.paused?'Reanudar partida':'Pausar partida','pause')+'</div>':'')+panel(g.paused?'En pausa':g.map?'Mapa · '+g.map:'Veto de mapas · '+g.bans.length+'/6',(!g.paused&&!g.map?'<div class="spread turn"><b>Turno de '+team(turn)+'</b>'+(g.deadline?countdown(g.deadline):'')+'</div>'+(admin?'<p>Estás moderando el veto</p>':'')+'<div class="actions maps">'+maps.map(m=>can?btn(m,'ban',m):tag(m)).join('')+'</div>':'')+bans)+
+    '<div class="panel versus">'+matchTeam(g.pair[0])+'<h2><strong>'+(g.score?.join(' : ')||'VS')+'</strong></h2>'+matchTeam(g.pair[1])+'</div>'+gameGuide(g,turn,can)+rosters(g)+'<div class="columns"><div>'+
+    (admin&&!g.score?'<div class="controls">'+btn(g.paused?'Reanudar partida':'Pausar partida','pause')+'</div>':'')+panel(g.paused?'En pausa':g.map?'Mapa · '+g.map:'Veto de mapas · '+g.bans.length+'/6',(!g.paused&&!g.map?'<div class="spread turn"><b>Turno de '+team(turn)+'</b>'+(g.deadline?countdown(g.deadline):'')+'</div>'+(admin?'<p>Estás moderando el veto</p>':'')+'<div class="actions maps">'+maps.map(m=>can?btn('×  Vetar '+m,'ban',m):tag(m)).join('')+'</div>':'')+bans)+
     sidePanel(g)+scorePanel(g)+
     (g.score?panel('Ganador',team(g.winner)+'<p>Confirmado por · '+esc(g.source||'Organización')+'</p>'):'')+'</div>'+chat+'</div>'+scoreboard(g)+tickets()+'<br>'+link('Volver al cuadro','cuadro/'+c.id)
 }
@@ -228,7 +265,7 @@ function players(){
     return heading()+section(r.name)+tag(c.teams[r.i].name)+metrics([['Partidas',r.total],['Victorias',r.won],['Derrotas',r.total-r.won],['Efectividad',r.total?Math.round(100*r.won/r.total)+'%':'—']])+
     panel('Resultados del equipo',r.games.map(g=>row(team(g.pair[0])+' '+g.score.join(' – ')+' '+team(g.pair[1]),link(g.map,'sala/'+c.id+'/'+c.games.indexOf(g)))).join('')||'Sin resultados')+'<br>'+link('Ver jugadores','jugadores/'+c.id)
   }
-  return heading()+section('Jugadores')+link('Ranking histórico →','ranking/'+c.id)+'<p>Resultados del plantel en esta copa. Consultá el ranking histórico para ver las estadísticas registradas.</p>'+panel('Por victorias',rows.map(r=>row(link(r.name,'jugadores/'+c.id+'/'+r.i+'/'+r.k)+' '+team(r.i),r.won+' victorias · '+r.total+' partidas')).join('')||'No hay planteles cargados.')
+  return (window.weeklyBoard?.(state.cups)||'')+'<br>'+heading()+section('Jugadores de esta copa')+link('Ranking histórico →','ranking/'+c.id)+'<p>Resultados del plantel en esta copa. Consultá el ranking histórico para ver las estadísticas registradas.</p>'+panel('Por victorias',rows.map(r=>row(link(r.name,'jugadores/'+c.id+'/'+r.i+'/'+r.k)+' '+team(r.i),r.won+' victorias · '+r.total+' partidas')).join('')||'No hay planteles cargados.')
 }
 function render(){
   user=state.user;admin=user==='admin'
@@ -237,7 +274,7 @@ function render(){
   c=state.cups.find(o=>o.id===Number(parts[1]))||state.cups[0]
   if(page==='inicio')c=featured()
   shell()
-  const views={inicio:home,torneos:catalog,partidas:matchCenter,copa:cup,cuadro:bracket,sala:room,jugadores:players,
+  const views={inicio:()=>'<div class="with-chart"><div>'+home()+'</div>'+(window.weeklyBoard?.(state.cups,5)||'')+'</div>',plantel:rosterCard,torneos:catalog,partidas:matchCenter,copa:cup,cuadro:bracket,sala:room,jugadores:players,
     ranking:standings,club:clubHistory,perfil:profilePage,equipos:clubsPage,invitar:clubsPage,avisos:inbox,admin:()=>admin?office():home()}
   const keepLineup=$('.lineup')?.open&&$('#app').route===location.hash
   const position=$('.bracket')?.scrollLeft
@@ -268,7 +305,7 @@ async function submit(action,values={}){
     if(action==='series'){location.hash='admin/'+c.id+'/calendar';toast(result.ids.length+(result.ids.length===1?' fecha creada':' fechas creadas'));return}
     if(action==='create'||action==='practice')location.hash='copa/'+result.id
     if(action==='start')location.hash='cuadro/'+c.id
-    if(action==='score'||action==='report'&&c.games[index]?.score)location.hash='cuadro/'+c.id
+    if(action==='score'||action==='report')window.scrollTo?.(0,0)
     if(action==='login'&&person()&&page!=='invitar')location.hash='perfil/'+c.id
     if(action==='login'&&admin)location.hash='admin'
     if(action==='login'&&!admin&&!person()&&page!=='invitar'&&feed().length)location.hash='avisos'

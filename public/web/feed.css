@@ -7,3 +7,15 @@
 .header-actions .discord-button{display:inline-flex;white-space:nowrap}
 @media(max-width:540px){.header-actions .discord-button{padding:0 8px;font-size:12px;min-height:36px}}
 @media(max-width:1280px){.topbar .header-actions{display:flex;margin-left:auto}.topbar .header-actions>a:not(.discord-button){display:none}.topbar{gap:10px}}
+
+.weekly{border:1px solid #333;background:#111214;padding:20px;border-radius:8px;min-width:0;font:600 16px/1.25 Rajdhani,sans-serif;color:white}
+.weekly h2{font:700 22px Rajdhani,sans-serif;margin:6px 0 12px;text-transform:uppercase}
+.weekly small{display:block;font:600 13px Rajdhani,sans-serif;color:#b9bbc2;letter-spacing:0;text-transform:none}
+.weekly a{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid #303136;text-decoration:none;color:white}
+.weekly span{flex:1;overflow-wrap:anywhere}
+.weekly em,.weekly b,.weekly a:hover,.weekly>a:only-of-type,.weekly>small:first-child{color:#ff712a;font-style:normal}
+.weekly b{white-space:nowrap}
+.weekly p{font-size:15px;color:#bbb}
+.with-chart{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,26%);align-items:start;gap:22px}
+.with-chart>div{min-width:0}
+@media(max-width:1050px){.with-chart{grid-template-columns:100%}}

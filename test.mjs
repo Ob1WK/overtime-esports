@@ -377,3 +377,17 @@ test('Cupones limitados, reversión de pago, cortesías y finanzas por mes',()=>
   assert.equal(ctx.balance(c).cash,16000)
   assert.equal(ctx.balance(c).net,16000)
 })
+
+test('Semana argentina, desempate individual y prácticas separadas',async()=>{
+  const fs=await import('node:fs')
+  const window={}
+  runInNewContext(fs.readFileSync(new URL('public/web/feed.js',import.meta.url),'utf8'),{window,document:{querySelector:()=>null}})
+  const now=Date.parse('2026-12-28T03:00:00Z')
+  const match={closed:now,score:[13,4],winner:0,pair:[0,1],stats:[{kills:1},{kills:23}]}
+  const cup={id:1,champ:0,teams:[{name:'Alpha',players:['Ana','Zoe']},{name:'Delta',players:['Luz']}],games:[{...match,closed:now-1},match]}
+  const html=window.weeklyBoard([cup,{...cup,practice:true,id:2}],5,now)
+  assert.match(html,/30 pts/)
+  assert.ok(html.indexOf('Zoe')<html.indexOf('Ana'))
+  assert.doesNotMatch(html,/40 pts|Práctica/)
+  assert.match(window.weeklyBoard([cup],5,now+7*86400000),/primer resultado/)
+})
