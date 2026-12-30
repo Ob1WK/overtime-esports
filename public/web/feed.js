@@ -5,7 +5,7 @@ window.individualRating=function({rounds,kills,deaths,damage,mvp}){
   return Math.round(100*(35*unit(kills/rounds)+35*unit(damage/(120*rounds))+
     20*unit(1-deaths/rounds)+10*unit(mvp/(0.2*rounds))))/100
 }
-window.weeklyBoard=function(cups,limit=Infinity,now=Date.now()){
+window.weeklyBoard=function(cups,limit=Infinity,now=Date.now(),selected=''){
   const day=new Date(now-10800000)
   day.setUTCHours(0,0,0,0)
   day.setUTCDate(day.getUTCDate()-(day.getUTCDay()+6)%7)
@@ -45,11 +45,15 @@ window.weeklyBoard=function(cups,limit=Infinity,now=Date.now()){
     list.slice(0,limit).forEach((r,k)=>{
       const prev=list[k-1]
       if(prev&&prev.points!==r.points)place=k+1
-      html+='<a href="/panel#'+r.path+'"><em>'+String(place).padStart(2,'0')+'</em><span>'+safe(r.name)+'<small>'+safe(r.team)+' · '+r.games+' PJ · '+(r.damage/r.rounds).toFixed(1)+' ADR</small></span><b>'+r.points.toFixed(2)+' / 100</b></a>'
+      html+='<a href="/jugadores#'+r.path+'"><em>'+String(place).padStart(2,'0')+'</em><span>'+safe(r.name)+'<small>'+safe(r.team)+' · '+r.games+' PJ · '+(r.damage/r.rounds).toFixed(1)+' ADR</small></span><b>'+r.points.toFixed(2)+' / 100</b></a>'
+      if(limit===Infinity && selected==='#'+r.path){
+        html+='<section class="player-summary"><a href="/jugadores">← Cerrar ficha</a><h3>'+safe(r.name)+'</h3><p>'+safe(r.team)+' · '+r.rounds+' rondas</p><div>'+
+          [['Bajas',r.kills],['Muertes',r.deaths],['Daño por ronda',(r.damage/r.rounds).toFixed(1)],['MVP',r.mvp]].map(([label,value])=>'<span><small>'+label+'</small><b>'+value+'</b></span>').join('')+'</div></section>'
+      }
     })
   }
   if(!ranks.some(t=>t.size))html+='<p>Todavía no hay estadísticas individuales esta semana.</p>'
-  return html+(limit===Infinity?'<p>Rating por ronda sobre 100. Bajas (35), daño (35), supervivencia (20) y MVP (10). Los máximos se alcanzan con 1 baja, 120 de daño, 100 % de supervivencia y 1 MVP cada 5 rondas. Se reinicia el lunes a las 00:00 de Argentina.</p>':'<a href="/panel#jugadores">Ver ranking completo →</a>')+'</div>'
+  return html+(limit===Infinity?'<p>Rating por ronda sobre 100. Bajas (35), daño (35), supervivencia (20) y MVP (10). Los máximos se alcanzan con 1 baja, 120 de daño, 100 % de supervivencia y 1 MVP cada 5 rondas. Se reinicia el lunes a las 00:00 de Argentina.</p>':'<a href="/jugadores">Ver ranking completo →</a>')+'</div>'
 }
 
 ;(()=>{
@@ -91,8 +95,11 @@ async function update(){
     const {cups,clubs=[]}=await response.json()
     const board=document.getElementById('weekly')
     if(board){
-      const content=window.weeklyBoard(cups,5)
-      if(board.dataset.snapshot!==content){board.innerHTML=content;board.dataset.snapshot=content}
+      const content=window.weeklyBoard(cups,board.dataset.full?Infinity:5,Date.now(),location.hash)
+      if(board.dataset.snapshot!==content){
+        board.innerHTML=content;board.dataset.snapshot=content
+        board.querySelector('.player-summary')?.scrollIntoView({block:'center'})
+      }
     }
     const active=cups.filter(c=>c.champ===null).sort((a,b)=>a.date.localeCompare(b.date))
     const past=cups.filter(c=>c.champ!==null).sort((a,b)=>b.date.localeCompare(a.date))
@@ -110,12 +117,15 @@ async function update(){
       feed.previous=signature
     }
   }catch{
+    const board=document.getElementById('weekly')
+    if(board&&!board.dataset.snapshot)board.textContent='No se pudo cargar el ranking. Reintentando…'
     for(const {el,previous} of feeds){
       if(previous===null)el.textContent='No se pudieron cargar los datos. Reintentando…'
     }
   }finally{pending=false}
 }
-if(feeds.length){
+if(feeds.length||document.getElementById('weekly')){
+  window.addEventListener('hashchange',update)
   update()
   setInterval(update,5000)
   document.addEventListener('visibilitychange',update)

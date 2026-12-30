@@ -19,3 +19,11 @@
 .with-chart{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,26%);align-items:start;gap:22px}
 .with-chart>div{min-width:0}
 @media(max-width:1050px){.with-chart{grid-template-columns:100%}}
+#weekly[data-full] .weekly{padding:clamp(18px,3vw,42px)}
+#weekly[data-full] .weekly>a{padding:16px 0;font-size:20px}
+#weekly[data-full] .weekly>p{line-height:1.5;max-width:78ch;margin:18px 0}
+.player-summary{padding:20px;background:#191919;border-left:3px solid var(--orange);margin-bottom:16px}
+.player-summary a{border:0;color:var(--orange);padding-top:0}
+.player-summary h3{font-size:26px}
+.player-summary div{margin-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:16px}
+.player-summary b{font-size:24px}

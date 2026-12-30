@@ -84,7 +84,7 @@ $('#shade').onclick=closeRail
 $('#rail').onclick=e=>{if(e.target.closest('a'))closeRail()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeRail()})
 function shell(){
-  const entries=[['inicio','Inicio'],['torneos','Torneos'],['partidas','Partidas'],['cuadro','Cuadro'],['ranking','Ranking'],['equipos','Equipos'],['jugadores','Jugadores'],...(person()?[['perfil','Mi perfil']]:[]),...(user?[['avisos','Avisos']]:[]),...(admin?[['admin','Administrar']]:[])]
+  const entries=[['inicio','Inicio'],['torneos','Torneos'],['partidas','Partidas'],['cuadro','Cuadro'],['ranking','Ranking'],['equipos','Equipos'],...(person()?[['perfil','Mi perfil']]:[]),...(user?[['avisos','Avisos']]:[]),...(admin?[['admin','Administrar']]:[])]
   const active=page==='perfil'&&location.hash.split('/')[2]!==undefined&&location.hash.split('/')[2]!==user?'jugadores':({sala:'partidas',copa:'torneos',plantel:'equipos',club:'equipos',invitar:'equipos'})[page]||page
   const count=user?feed().length:0
   const live=state.cups.reduce((s,o)=>s+o.games.filter(g=>ready(g)&&!g.score).length,0)
@@ -158,7 +158,7 @@ function home(){
 
 function cup(){
   const mine=c.teams.some(t=>t.mine),open=!c.games.length
-  const actions=link('Ver cuadro','cuadro/'+c.id,'btn '+(c.games.length?'primary':''))+link('Jugadores','jugadores/'+c.id)+(admin?link('Panel','admin/'+c.id):'')+
+  const actions=link('Ver cuadro','cuadro/'+c.id,'btn '+(c.games.length?'primary':''))+link('Planteles','jugadores/'+c.id)+(admin?link('Panel','admin/'+c.id):'')+
     (admin&&open?(c.teams.length===c.size&&c.teams.every(t=>t.ready&&t.paid)?btn('Sortear e iniciar','start','','primary'):tag('Esperando check-in · '+c.teams.filter(t=>t.ready).length+'/'+c.size)):!admin&&!mine&&open&&c.teams.length<c.size?btn('Inscribir equipo',user?'join':'access','','primary'):'')
   const list=c.teams.map((t,i)=>row('<b>'+team(i)+'</b> '+(t.mine?tag('Tu equipo'):'')+'<br><small>'+t.players.map(esc).join(' · ')+'</small>',
     tag(t.ready?'Presente':'Sin check-in')+(admin&&!t.ready&&t.ids&&Date.now()>=Date.parse(c.date+':00-03:00')?btn('Revisar ausencia','absence',t.ids[0]):'')+((admin||t.mine)&&c.fee?tag((due(c,t)===0?'Bonificado':t.paid?'Pago registrado':'Pago pendiente')+' · '+money(due(c,t)))+(t.coupon?tag(t.coupon):'')+(t.mine&&!t.paid&&!t.discount?btn('Usar cupón','redeem'):''):'')+
@@ -263,9 +263,9 @@ function players(){
   if(profile){
     const r=profile
     return heading()+section(r.name)+tag(c.teams[r.i].name)+metrics([['Partidas',r.total],['Victorias',r.won],['Derrotas',r.total-r.won],['Efectividad',r.total?Math.round(100*r.won/r.total)+'%':'—']])+
-    panel('Resultados del equipo',r.games.map(g=>row(team(g.pair[0])+' '+g.score.join(' – ')+' '+team(g.pair[1]),link(g.map,'sala/'+c.id+'/'+c.games.indexOf(g)))).join('')||'Sin resultados')+'<br>'+link('Ver jugadores','jugadores/'+c.id)
+    panel('Resultados del equipo',r.games.map(g=>row(team(g.pair[0])+' '+g.score.join(' – ')+' '+team(g.pair[1]),link(g.map,'sala/'+c.id+'/'+c.games.indexOf(g)))).join('')||'Sin resultados')+'<br>'+link('Ver planteles','jugadores/'+c.id)
   }
-  return (window.weeklyBoard?.(state.cups)||'')+'<br>'+heading()+section('Jugadores de esta copa')+link('Ranking histórico →','ranking/'+c.id)+'<p>Resultados del plantel en esta copa. Consultá el ranking histórico para ver las estadísticas registradas.</p>'+panel('Por victorias',rows.map(r=>row(link(r.name,'jugadores/'+c.id+'/'+r.i+'/'+r.k)+' '+team(r.i),r.won+' victorias · '+r.total+' partidas')).join('')||'No hay planteles cargados.')
+  return heading()+section('Jugadores de esta copa')+link('Ranking histórico →','ranking/'+c.id)+'<p>Resultados del plantel en esta copa. Consultá el ranking histórico para ver las estadísticas registradas.</p>'+panel('Por victorias',rows.map(r=>row(link(r.name,'jugadores/'+c.id+'/'+r.i+'/'+r.k)+' '+team(r.i),r.won+' victorias · '+r.total+' partidas')).join('')||'No hay planteles cargados.')
 }
 function render(){
   user=state.user;admin=user==='admin'
@@ -274,7 +274,7 @@ function render(){
   c=state.cups.find(o=>o.id===Number(parts[1]))||state.cups[0]
   if(page==='inicio')c=featured()
   shell()
-  const views={inicio:()=>'<div class="with-chart"><div>'+home()+'</div>'+(window.weeklyBoard?.(state.cups,5)||'')+'</div>',plantel:rosterCard,torneos:catalog,partidas:matchCenter,copa:cup,cuadro:bracket,sala:room,jugadores:players,
+  const views={inicio:home,plantel:rosterCard,torneos:catalog,partidas:matchCenter,copa:cup,cuadro:bracket,sala:room,jugadores:players,
     ranking:standings,club:clubHistory,perfil:profilePage,equipos:clubsPage,invitar:clubsPage,avisos:inbox,admin:()=>admin?office():home()}
   const keepLineup=$('.lineup')?.open&&$('#app').route===location.hash
   const position=$('.bracket')?.scrollLeft
