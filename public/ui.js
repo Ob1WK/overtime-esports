@@ -84,7 +84,7 @@ $('#shade').onclick=closeRail
 $('#rail').onclick=e=>{if(e.target.closest('a'))closeRail()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeRail()})
 function shell(){
-  const entries=[['inicio','Inicio'],['torneos','Torneos'],['partidas','Partidas'],['cuadro','Cuadro'],['ranking','Ranking'],['equipos','Equipos'],...(person()?[['perfil','Mi perfil']]:[]),...(user?[['avisos','Avisos']]:[]),...(admin?[['admin','Administrar']]:[])]
+  const entries=[['inicio','Inicio'],['torneos','Torneos'],['partidas','Partidas'],['cuadro','Cuadro'],['equipos',admin?'Equipos':'Mi equipo'],...(person()?[['perfil','Mi perfil']]:[]),...(user?[['avisos','Avisos']]:[]),...(admin?[['admin','Administrar']]:[])]
   const active=page==='perfil'&&location.hash.split('/')[2]!==undefined&&location.hash.split('/')[2]!==user?'jugadores':({sala:'partidas',copa:'torneos',plantel:'equipos',club:'equipos',invitar:'equipos'})[page]||page
   const count=user?feed().length:0
   const live=state.cups.reduce((s,o)=>s+o.games.filter(g=>ready(g)&&!g.score).length,0)
@@ -129,6 +129,11 @@ function matches(list){
 }
 function matchCenter(){
   const all=fixtures(),mode=location.hash.split('/')[2]||'live'
+  if(!admin){
+    const own=all.filter(({g,o})=>g.pair.some(n=>o.teams[n].mine||o.teams[n].ids?.includes(user)))
+    const list=own.filter(({g})=>mode==='end'?g.score:!g.score)
+    return section('Mis partidas')+'<div class="actions tabs">'+link('Por jugar','partidas/'+c.id+'/live')+link('Finalizadas','partidas/'+c.id+'/end')+'</div>'+(list.length?matches(list):panel('Sin partidas en esta sección',link('Ver torneos','torneos/'+c.id)))
+  }
   const mine=all.filter(({g,o})=>!g.score&&g.pair.some(n=>o.teams[n].mine))
   const list=all.filter(({g,o})=>mode==='end'?g.score:mode==='mine'?g.pair.some(n=>o.teams[n].mine):!g.score&&!g.pair.some(n=>o.teams[n].mine))
   return '<div class="cap">Centro de competición</div><h1>Partidas</h1>'+(mine.length&&mode==='live'?panel('Tu próxima partida',matches(mine)):'')+'<div class="actions tabs">'+[['live','Salas abiertas'],['end','Finalizadas'],...(user&&!admin?[['mine','Mis partidas']]:[])].map(([k,t])=>link(t,'partidas/'+c.id+'/'+k,'btn '+(mode===k?'primary':''))).join('')+'</div>'+
@@ -146,6 +151,11 @@ function summary(){
   return metrics([['Equipos',c.teams.length+' / '+c.size],['Inscripción por equipo',money(c.fee)],['Premio',money(c.prize)],['Formato','5v5 · BO1']])
 }
 function home(){
+  if(person())return profilePage()
+  if(user&&!admin){
+    const mine=state.cups.flatMap(o=>o.teams.flatMap((t,n)=>t.mine?[{o,n}]:[]))
+    if(mine.length)return section('Mis equipos')+mine.map(({o,n})=>panel(o.teams[n].name,esc(o.name)+' · <a class="btn" href="/equipos#plantel/'+o.id+'/'+n+'">Estadísticas del equipo</a> '+link('Jugar','partidas/'+o.id))).join('')
+  }
   const live=fixtures().filter(x=>!x.g.score)
   const recent=fixtures().filter(x=>x.g.score).sort((x,y)=>(y.g.closed||0)-(x.g.closed||0))
   const title=c.name==='Open Cup'?'<img src="/cup.svg" alt="Overtime Open Cup">':'<h1>'+esc(c.name)+'</h1>'
@@ -273,6 +283,21 @@ function render(){
   page=parts[0]||'inicio';index=Number(parts[2]);tab=Number(parts[3])
   c=state.cups.find(o=>o.id===Number(parts[1]))||state.cups[0]
   if(page==='inicio')c=featured()
+  if(!user){
+    $('#nav').innerHTML='<a href="/inicio">Volver a la web</a>'
+    $('#context').textContent='Mi panel'
+    $('#account').innerHTML=btn('Ingresar','access','','primary')
+    $('#app').innerHTML='<section class="panel"><h1>Mi panel</h1><p>Ingresá para ver tus estadísticas, administrar tu equipo y jugar.</p><div class="actions">'+btn('Ingresar','access','','primary')+btn('Crear cuenta','signup')+'<a href="/jugadores">Ver ranking público →</a></div></section>'
+    return
+  }
+  if(!admin){
+    if(page==='sala'&&c.games[index]?.score&&!c.games[index].pair.some(n=>c.teams[n]?.mine||c.teams[n]?.ids?.includes(user)))return location.replace('/torneos#partida/'+c.id+'/'+index)
+    if(page==='perfil'&&parts[2]&&parts[2]!==user)return location.replace('/jugadores#'+parts.join('/'))
+    if(page==='club'&&parts[2]!==squad()?.id)return location.replace('/equipos#club/'+parts[2])
+    if(page==='ranking')return location.replace(parts[2]==='club'?'/equipos':parts[2]==='hall'?'/ganadores':'/jugadores#historico')
+    if(page==='jugadores')return location.replace(parts.length>=4?'/jugadores#'+parts.join('/'):'/torneos#copa/'+c.id)
+    if(page==='plantel')return location.replace('/equipos#'+parts.join('/'))
+  }
   shell()
   const views={inicio:home,plantel:rosterCard,torneos:catalog,partidas:matchCenter,copa:cup,cuadro:bracket,sala:room,jugadores:players,
     ranking:standings,club:clubHistory,perfil:profilePage,equipos:clubsPage,invitar:clubsPage,avisos:inbox,admin:()=>admin?office():home()}
@@ -302,7 +327,7 @@ async function submit(action,values={}){
     if(action==='create'||action==='practice')location.hash='copa/'+result.id
     if(action==='start')location.hash='cuadro/'+c.id
     if(action==='score'||action==='report')window.scrollTo?.(0,0)
-    if((action==='login'||action==='register')&&person()&&page!=='invitar')location.hash='perfil/'+c.id
+    if((action==='login'||action==='register')&&person()&&page==='inicio')location.hash='perfil/'+c.id
     if(action==='login'&&admin)location.hash='admin'
     if(action==='login'&&!admin&&!person()&&page!=='invitar'&&feed().length)location.hash='avisos'
     if(action==='logout'&&page!=='invitar')location.hash='inicio'
@@ -540,11 +565,12 @@ function profilePage(){
 function stamp(t){return new Date(t).toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',dateStyle:'short',timeStyle:'short'})}
 function clubsPage(){
   const own=squad(),invite=location.hash.split('/')[2]
-  let top=section('Equipos')
+  let top=section(admin?'Equipos':'Mi equipo')
+  if(own&&!admin)top+=record('club',own.id)
   if(page==='invitar'&&invite)top+=panel('Invitación de un solo uso',person()?btn('Aceptar invitación','accept',invite,'primary'):!user?btn('Ingresá con tu correo','access'):btn('Salir para ingresar con correo','logout'))
   if(person()&&!own)top+=btn('Crear equipo','club','','primary')
   if(!user)top+=btn('Ingresar para crear equipo','access')
-  const cards=state.clubs.slice().sort((a,b)=>Number(b===own)-Number(a===own)).map(t=>{
+  const cards=state.clubs.filter(t=>admin||t===own).sort((a,b)=>Number(b===own)-Number(a===own)).map(t=>{
     const captain=t.captain===user
     const members=t.members.map(id=>{
       const role=id===t.captain?'Capitán':t.bench.includes(id)?'Suplente':'Titular'
@@ -556,7 +582,7 @@ function clubsPage(){
     return panel(t.name,link('Historial →','club/'+c.id+'/'+t.id,'cap')+'<div class="row">'+portrait(t)+tag(t.tag)+'<b>'+(t.members.length-t.bench.length)+'/5 titulares · '+t.bench.length+' suplentes</b></div>'+members+
     (captain?'<br>'+btn('Subir logo','emblem')+' '+btn(code?'Renovar invitación':'Generar invitación','invite')+(code?'<p>Válida por 24 horas para una persona en esta PC. Renovarla invalida el enlace anterior.</p><input readonly aria-label="Enlace" value="'+esc(url)+'">'+btn('Copiar enlace','copy'):''):''))
   }).join('')
-  return top+'<div class="club-list">'+cards+'</div>'+section('Comunidad')+panel('Perfiles',state.people.map(p=>row(portrait(p)+' '+esc(p.nick),link('Ver perfil','perfil/'+c.id+'/'+p.id))).join('')||'Todavía no hay cuentas con correo.')
+  return top+'<div class="club-list">'+cards+'</div>'+(admin?section('Comunidad')+panel('Perfiles',state.people.map(p=>row(portrait(p)+' '+esc(p.nick),link('Ver perfil','perfil/'+c.id+'/'+p.id))).join('')||'Todavía no hay cuentas con correo.'):'')
 }
 function clockLabel(end){
   const sec=Math.max(0,Math.ceil((end-Date.now())/1000))
@@ -675,7 +701,7 @@ function record(type,id){
 function scoreboard(g){
   if(!g.score)return ''
   if(!g.stats)return admin?section('Estadísticas')+btn('Cargar estadísticas','stats'):''
-  return section('Estadísticas · carga manual')+g.pair.map((n,j)=>panel(c.teams[n].name,c.teams[n].players.map((name,k)=>{
+  return section(g.statsSource||'Estadísticas · carga manual')+g.pair.map((n,j)=>panel(c.teams[n].name,c.teams[n].players.map((name,k)=>{
     const s=g.stats[j*5+k],id=c.teams[n].ids?.[k]
     return row(id?link(name,'perfil/'+c.id+'/'+id):esc(name),s.kills+' / '+s.deaths+' · '+statLine({...s,rounds:g.score[0]+g.score[1]}).slice(1).map(x=>x.join(' ')).join(' · '))
   }).join(''))).join('')

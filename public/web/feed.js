@@ -9,7 +9,8 @@ window.weeklyBoard=function(cups,limit=Infinity,now=Date.now(),selected=''){
   const day=new Date(now-10800000)
   day.setUTCHours(0,0,0,0)
   day.setUTCDate(day.getUTCDate()-(day.getUTCDay()+6)%7)
-  const start=day.getTime()+10800000
+  const historic=selected==='#historico'
+  const start=historic?0:day.getTime()+10800000
   const ranks=[new Map(),new Map()]
   for(const cup of cups){
     const practice=cup.practice||cup.log?.some(e=>e.label==='Práctica creada con pagos ficticios')
@@ -37,23 +38,21 @@ window.weeklyBoard=function(cups,limit=Infinity,now=Date.now(),selected=''){
   const safe=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
   const label=d=>new Date(d).toISOString().slice(5,10).split('-').reverse().join('/')
   let html='<div class="weekly"><small>CS2 · '+label(start)+' – '+label(start+6*86400000)+' · ART</small><h2>Jugadores de la semana</h2>'
+  if(historic)html='<div class="weekly"><small>CS2 · Todas las fechas</small><h2>Ranking histórico</h2>'
   for(const [i,table] of ranks.entries()){
     if(!table.size||(i&&limit!==Infinity&&ranks[0].size))continue
-    if(i)html+='<small>Práctica · fuera del ranking oficial</small>'
+    if(i)html+='<small>Práctica · datos simulados · fuera del ranking oficial</small>'
     const list=[...table.values()].sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name))
     let place=1
     list.slice(0,limit).forEach((r,k)=>{
       const prev=list[k-1]
       if(prev&&prev.points!==r.points)place=k+1
       html+='<a href="/jugadores#'+r.path+'"><em>'+String(place).padStart(2,'0')+'</em><span>'+safe(r.name)+'<small>'+safe(r.team)+' · '+r.games+' PJ · '+(r.damage/r.rounds).toFixed(1)+' ADR</small></span><b>'+r.points.toFixed(2)+' / 100</b></a>'
-      if(limit===Infinity && selected==='#'+r.path){
-        html+='<section class="player-summary"><a href="/jugadores">← Cerrar ficha</a><h3>'+safe(r.name)+'</h3><p>'+safe(r.team)+' · '+r.rounds+' rondas</p><div>'+
-          [['Bajas',r.kills],['Muertes',r.deaths],['Daño por ronda',(r.damage/r.rounds).toFixed(1)],['MVP',r.mvp]].map(([label,value])=>'<span><small>'+label+'</small><b>'+value+'</b></span>').join('')+'</div></section>'
-      }
+
     })
   }
   if(!ranks.some(t=>t.size))html+='<p>Todavía no hay estadísticas individuales esta semana.</p>'
-  return html+(limit===Infinity?'<p>Rating por ronda sobre 100. Bajas (35), daño (35), supervivencia (20) y MVP (10). Los máximos se alcanzan con 1 baja, 120 de daño, 100 % de supervivencia y 1 MVP cada 5 rondas. Se reinicia el lunes a las 00:00 de Argentina.</p>':'<a href="/jugadores">Ver ranking completo →</a>')+'</div>'
+  return html+(limit===Infinity?'<p>Rating por ronda sobre 100. Bajas (35), daño (35), supervivencia (20) y MVP (10). Los máximos se alcanzan con 1 baja, 120 de daño, 100 % de supervivencia y 1 MVP cada 5 rondas. </p>':'<a href="/jugadores">Ver ranking completo →</a>')+'</div>'
 }
 
 ;(()=>{
@@ -69,7 +68,7 @@ if(location.pathname==='/' && location.hash && !document.getElementById(location
 function card(cup,champion,clubs){
   const item=document.createElement('a')
   const team=cup.teams[cup.champ]
-  item.href=!champion?'/panel#copa/'+cup.id:team.club&&clubs.some(t=>t.id===team.club)?'/panel#club/'+cup.id+'/'+team.club:'/panel#plantel/'+cup.id+'/'+cup.champ
+  item.href=!champion?'/torneos#copa/'+cup.id:team.club?'/equipos#club/'+team.club:'/equipos#plantel/'+cup.id+'/'+cup.champ
   item.className='competition'
   const date=cup.date.slice(0,10).split('-').reverse().join('/')
   const status=cup.champ!==null?'Finalizado':cup.games.length?'En juego':'Inscripción'
@@ -85,14 +84,35 @@ function card(cup,champion,clubs){
 const feeds=[...document.querySelectorAll('[data-feed]')].map(el=>({
   el,empty:el.cloneNode(true),previous:null
 }))
+const main=document.querySelector('main')
+const original=main.firstElementChild
+const detail=document.createElement('section')
+detail.className='page-section'
+detail.hidden=true
+main.append(detail)
+let lastRoute,latest,previousRecord
+function display(data){
+  const route=location.hash.slice(1)
+  const html=publicRecords(data,route)
+  if(previousRecord!==html){
+    detail.innerHTML=html
+    detail.hidden=!html
+    original.hidden=!!html
+    previousRecord=html
+  }
+  if(lastRoute!==route&&lastRoute!==undefined&&route!=='contacto'&&route!=='anteriores'&&!document.getElementById(route))window.scrollTo(0,0)
+  lastRoute=route
+}
 let pending=false
 async function update(){
   if(pending || document.hidden)return
   pending=true
   try{
-    const response=await fetch('/api',{cache:'no-store',signal:AbortSignal.timeout(10000)})
+    const response=await fetch('/api',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)})
     if(!response.ok)throw Error('API')
-    const {cups,clubs=[]}=await response.json()
+    latest=await response.json()
+    display(latest)
+    const {cups,clubs=[]}=latest
     const board=document.getElementById('weekly')
     if(board){
       const content=window.weeklyBoard(cups,board.dataset.full?Infinity:5,Date.now(),location.hash)
@@ -124,8 +144,8 @@ async function update(){
     }
   }finally{pending=false}
 }
-if(feeds.length||document.getElementById('weekly')){
-  window.addEventListener('hashchange',update)
+if(feeds.length||document.getElementById('weekly')||location.pathname.startsWith('/equipos')){
+  window.addEventListener('hashchange',()=>{if(latest)display(latest);update()})
   update()
   setInterval(update,5000)
   document.addEventListener('visibilitychange',update)

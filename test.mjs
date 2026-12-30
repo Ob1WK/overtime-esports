@@ -93,6 +93,7 @@ test('Copa local completa con ocho capitanes y reinicio',async t=>{
       assert(csv.includes("'=1+1"))
     }
     if(hash==='#partidas/1/live')assert.equal(nodes['#app'].innerHTML.match(/class="fixture"/g)?.length,4)
+    if(!cookie){assert(nodes['#app'].innerHTML.includes('Ingresar'));assert(!nodes['#app'].innerHTML.includes('id="chat"'));return}
     if(hash==='#sala/1/0'){
       assert(nodes['#app'].innerHTML.includes('Planteles · 5 contra 5'))
       if(!cookie){
