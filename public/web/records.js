@@ -1,10 +1,10 @@
 // Public competition records. Never render contact information or private match messages.
 function publicRecords({cups,clubs,people},route){
   const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-  const link=(url,label)=>'<a href="'+esc(url)+'">'+esc(label)+'</a>'
+  const link=(url,label,club)=>'<a href="'+esc(url)+'">'+window.teamLogo(club)+esc(label)+'</a>'
   const player=(o,n,k)=>o.teams[n].ids?.[k]?'perfil/'+o.id+'/'+o.teams[n].ids[k]:'jugadores/'+o.id+'/'+n+'/'+k
   const team=(o,n)=>o.teams[n].club?'club/'+o.teams[n].club:'plantel/'+o.id+'/'+n
-  const teamLink=(o,n)=>link('/equipos#'+team(o,n),o.teams[n].name)
+  const teamLink=(o,n)=>link('/equipos#'+team(o,n),o.teams[n].name,clubs.find(t=>t.id===o.teams[n].club))
   const playerLink=(o,n,k)=>link('/jugadores#'+player(o,n,k),o.teams[n].players[k])
   const matchLink=(o,g)=>link('/torneos#partida/'+o.id+'/'+o.games.indexOf(g),g.map||'Partida')
   const practice=o=>o.practice||o.log?.some(e=>e.label==='Práctica creada con pagos ficticios')
@@ -20,7 +20,7 @@ function publicRecords({cups,clubs,people},route){
   const result=(o,g,n)=>[matchLink(o,g),teamLink(o,g.pair.find(x=>x!==n)),g.winner===n?'Victoria':'Derrota',g.pair[0]===n?g.score.join(' – '):[...g.score].reverse().join(' – ')]
   const [kind,id,a,b]=route.split('/')
   const cup=cups.find(o=>o.id===Number(id))
-  const header=(type,title,back,label)=>'<div class="page-hero">'+link(back,'← '+label)+'<h1>'+esc(title)+'</h1><p>'+esc(type)+'</p></div>'
+  const header=(type,title,back,label,club)=>'<div class="page-hero">'+link(back,'← '+label)+'<h1>'+window.teamLogo(club)+esc(title)+'</h1><p>'+esc(type)+'</p></div>'
   const layout=body=>'<section class="records">'+body+'</section>'
   const scores=(o,g)=>g.pair.map((n,j)=>'<h2>'+teamLink(o,n)+'</h2>'+table(['Jugador',...labels],o.teams[n].players.map((p,k)=>{
     const s=total();add(s,g.stats?.[j*5+k],g)
@@ -81,7 +81,7 @@ function publicRecords({cups,clubs,people},route){
         add(roster.get(key).s,s,g);add(stats,s,g)
       }
     })
-    return layout(header('Ficha del equipo',t.name,'/equipos','Equipos')+(t.demo?badge(t.entries[0].o):'')+
+    return layout(header('Ficha del equipo',t.name,'/equipos','Equipos',t.club)+(t.demo?badge(t.entries[0].o):'')+
       metrics([['Títulos',t.titles],['Victorias',t.wins],['Derrotas',t.games.length-t.wins],['Efectividad',t.games.length?Math.round(100*t.wins/t.games.length)+'%':'—'],['Puntos',t.points],['Bajas',stats.kills],['Muertes',stats.deaths],['MVP',stats.mvp]])+
       (t.club?'<h2>Plantel actual</h2>'+t.club.members.map(mid=>link('/jugadores#perfil/0/'+mid,people.find(p=>p.id===mid)?.nick)).join(' · '):'')+
       '<h2>Jugadores</h2>'+table(['Nombre',...labels],[...roster.values()].map(r=>[r.link,...line(r.s)]))+
@@ -89,7 +89,7 @@ function publicRecords({cups,clubs,people},route){
   }
   if(location.pathname.startsWith('/equipos')){
     const list=[...teams].sort((a,b)=>b[1].points-a[1].points)
-    const ranking=demo=>table(['Equipo','PJ','PG','PP','Títulos','Puntos'],list.filter(([,t])=>!!t.demo===demo).map(([key,t])=>[link('/equipos#'+key,t.name),t.games.length,t.wins,t.games.length-t.wins,t.titles,t.points]))
+    const ranking=demo=>table(['Equipo','PJ','PG','PP','Títulos','Puntos'],list.filter(([,t])=>!!t.demo===demo).map(([key,t])=>[link('/equipos#'+key,t.name,t.club),t.games.length,t.wins,t.games.length-t.wins,t.titles,t.points]))
     return layout('<div class="page-hero"><span class="eyebrow">Clasificación histórica</span><h1>Equipos</h1><p>10 puntos por victoria y 20 adicionales por título.</p></div>'+ranking(false)+(list.some(([,t])=>t.demo)?'<h2>Práctica · datos simulados</h2>'+ranking(true):''))
   }
   return ''

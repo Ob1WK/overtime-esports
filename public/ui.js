@@ -5,7 +5,7 @@ const date=c=>c.date.slice(0,10).split('-').reverse().join('/')+' · '+c.date.sl
 const time=t=>new Date(t).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})
 const btn=(label,action,id='',style='')=>`<button class="${style}" data-do="${action}" data-id="${esc(id)}">${esc(label)}</button>`
 const link=(label,url,style='btn')=>`<a class="${style}" href="#${url}">${esc(label)}</a>`
-const panel=(title,body)=>`<section class="panel"><h3>${esc(title)}</h3>${body}</section>`
+const panel=(title,body,club)=>`<section class="panel"><h3>${club?window.teamLogo?.(club)||'':''}${esc(title)}</h3>${body}</section>`
 const section=t=>'<h2 class="section">'+esc(t)+'</h2>'
 const row=(a,b)=>'<div class="spread item"><div>'+a+'</div><div class="actions">'+b+'</div></div>'
 const tag=t=>'<span class="tag">'+esc(t)+'</span>'
@@ -50,7 +50,8 @@ async function refresh(poll=false){
   }catch{toast('Sin conexión al servidor local. Reintentando…')}
 }
 const status=c=>c.champ!==null?'Finalizado':c.games.length?'En juego':c.teams.length===c.size?'Cupo completo':'Inscripción abierta'
-const team=i=>esc(c.teams[i]?.name||'Por definir')
+const namedTeam=t=>(window.teamLogo?.(state.clubs.find(x=>x.id===t?.club))||'')+esc(t?.name||'Por definir')
+const team=i=>namedTeam(c.teams[i])
 const ready=g=>!g.pair.includes(null)
 function icon(name){
   const paths={
@@ -116,7 +117,7 @@ function symbol(t){
   return '<span class="monogram tone'+(t.name.charCodeAt(0)%4)+'">'+esc(initials.toUpperCase())+'</span>'
 }
 function matchTeam(id){
-  return '<div class="matchteam">'+symbol(c.teams[id])+'<h2>'+team(id)+'</h2></div>'
+  return '<div class="matchteam">'+symbol(c.teams[id])+'<h2>'+esc(c.teams[id].name)+'</h2></div>'
 }
 function rosters(g){
   return '<details class="lineup"><summary>Planteles · 5 contra 5</summary><div>'+g.pair.map(n=>'<section><b>'+team(n)+'</b>'+c.teams[n].players.map((x,i)=>link(x+(i?'':' · Capitán'),c.teams[n].ids?'perfil/'+c.id+'/'+c.teams[n].ids[i]:'jugadores/'+c.id+'/'+n+'/'+i,'playerlink')).join('')+'</section>').join('')+'</div></details>'
@@ -198,7 +199,7 @@ function bracket(){
     for(let j=0;j<n;j++,i++){
       const g=c.games[i],name=n===4?'Cuartos':n===2?'Semifinal':'Final'
       body+=`<a class="panel game ${g&&ready(g)?'playable':'waiting'}" ${g&&ready(g)?'href="#sala/'+c.id+'/'+i+'"':''}><div class="cap">${name} · 0${i+1}</div>`+
-        (g?.pair||[null,null]).map((t,k)=>'<div class="spread '+(t!==null&&g.winner===t?'won':'')+'"><b>'+symbol(c.teams[t])+team(t)+'</b><strong>'+(g?.score?.[k]??'—')+'</strong></div>').join('')+
+        (g?.pair||[null,null]).map((t,k)=>'<div class="spread '+(t!==null&&g.winner===t?'won':'')+'"><b>'+symbol(c.teams[t])+esc(c.teams[t]?.name||'Por definir')+'</b><strong>'+(g?.score?.[k]??'—')+'</strong></div>').join('')+
         '<small>'+(!g||!ready(g)?'En espera':g.paused?'En pausa':g.score?'Finalizada · '+esc(g.map):esc(g.map)||'Veto de mapas →')+'</small></a>'
     }
     body+='</div>';n/=2
@@ -218,7 +219,7 @@ function rosterCard(){
   if(!t)return clubsPage()
   const games=c.games.filter(g=>ready(g)&&g.pair.includes(index))
   return '<a class="cap" href="/ganadores">← Ganadores</a>'+
-    '<section class="identity"><div class="row">'+symbol(t)+'<h1>'+team(index)+'</h1></div>'+esc(c.name)+(index===c.champ?' · Campeón':'')+'</section>'+
+    '<section class="identity"><div class="row">'+symbol(t)+'<h1>'+esc(t.name)+'</h1></div>'+esc(c.name)+(index===c.champ?' · Campeón':'')+'</section>'+
     metrics([['Jugadas',games.filter(g=>g.score).length],['Victorias',games.filter(g=>g.winner===index).length]])+
     panel('Plantel',t.players.map((p,k)=>link(p,t.ids?.[k]?'perfil/'+c.id+'/'+t.ids[k]:'jugadores/'+c.id+'/'+index+'/'+k,'playerlink')).join(''))+
     section('Partidas')+matches(games.reverse().map(g=>({o:c,g,i:c.games.indexOf(g)})))
@@ -277,6 +278,16 @@ function players(){
   }
   return heading()+section('Jugadores de esta copa')+link('Ranking histórico →','ranking/'+c.id)+'<p>Resultados del plantel en esta copa. Consultá el ranking histórico para ver las estadísticas registradas.</p>'+panel('Por victorias',rows.map(r=>row(link(r.name,'jugadores/'+c.id+'/'+r.i+'/'+r.k)+' '+team(r.i),r.won+' victorias · '+r.total+' partidas')).join('')||'No hay planteles cargados.')
 }
+function accessPage(signup=false){
+    const fields='<label>Correo electrónico<input type="email" name="email" required maxlength="120" autocomplete="username" placeholder="nombre@ejemplo.com"></label>'+
+      '<label>Contraseña<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="'+(signup?'new-password':'current-password')+'"></label>'+
+      (signup?'<small>Usá entre 12 y 128 caracteres.</small><label>Repetir contraseña<input type="password" name="repeat" autocomplete="new-password" required></label>':'')
+
+  $('#app').className='access-screen'
+  $('#app').innerHTML='<section class="access-card"><a class="brand" href="/inicio"><img src="/icon.svg" alt=""><img src="/word.svg" alt="Overtime Esports"></a><h1>'+(signup?'Crear cuenta':'Ingresar')+'</h1>'+
+    form(signup?'register':'login',fields,signup?'Crear cuenta':'Ingresar')+
+    '<p class="error" role="alert"></p><div class="access-switch">'+(signup?'¿Ya tenés cuenta?':'¿No tenés cuenta?')+btn(signup?'Ingresar':'Crear cuenta',signup?'access':'signup')+'</div><a href="/inicio">← Volver al inicio</a></section>'
+}
 function render(){
   user=state.user;admin=user==='admin'
   const parts=location.hash.slice(1).split('/')
@@ -284,11 +295,10 @@ function render(){
   c=state.cups.find(o=>o.id===Number(parts[1]))||state.cups[0]
   if(page==='inicio')c=featured()
   if(!c)c={id:0,version:0,games:[],teams:[]}
+  document.body?.classList.toggle('signed-out',!user)
   if(!user){
-    $('#nav').innerHTML='<a href="/inicio">Volver a la web</a>'
-    $('#context').textContent='Mi panel'
-    $('#account').innerHTML=btn('Ingresar','access','','primary')
-    $('#app').innerHTML='<section class="panel"><h1>Mi panel</h1><p>Ingresá para ver tus estadísticas, administrar tu equipo y jugar.</p><div class="actions">'+btn('Ingresar','access','','primary')+btn('Crear cuenta','signup')+'<a href="/jugadores">Ver ranking público →</a></div></section>'
+    $('#nav').innerHTML=$('#account').innerHTML=$('#context').innerHTML=''
+    if(!$('#app').querySelector?.('form[data-action=register],form[data-action=login]'))accessPage()
     return
   }
   if(['copa','cuadro','sala','jugadores','plantel'].includes(page)&&Number(parts[1])&&Number(parts[1])!==c.id){
@@ -347,7 +357,8 @@ async function submit(action,values={}){
     if(action!=='chat')toast('Listo · cambios aplicados')
     if(action==='chat'&&$('#chat'))$('#chat').focus()
   }catch(e){
-    if(modal.open)$('#form .error').textContent=e.message
+    if(action==='register'||action==='login')$('#app .error').textContent=e.message
+    else if(modal.open)$('#form .error').textContent=e.message
     else {toast(e.message);busy=false;await refresh(true)}
   }finally{busy=false}
 }
@@ -384,26 +395,27 @@ document.addEventListener('click',e=>{
   if(a==='backup'&&!confirm('Se guardará una copia completa de la base, incluidos chats y tickets, en el disco del servidor. ¿Continuar?'))return
   if(a==='csv'&&admin)return downloadReport()
   if(a==='practice'&&!confirm('Crear una copa nueva con 8 equipos y pagos ficticios. ¿Continuar?'))return
-  if(a==='access'||a==='signup'){
-    const signup=a==='signup'
-    const fields='<label>Correo electrónico<input type="email" name="email" required maxlength="120" autocomplete="username" placeholder="nombre@ejemplo.com"></label>'+
-      '<label>Contraseña<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="'+(signup?'new-password':'current-password')+'"></label>'+
-      (signup?'<small>Usá entre 12 y 128 caracteres.</small><label>Repetir contraseña<input type="password" name="repeat" autocomplete="new-password" required></label>':'')
-    return popup(signup?'Crear cuenta':'Ingresar',form(signup?'register':'login',fields,signup?'Crear cuenta':'Ingresar')+'<br>'+btn(signup?'Ya tengo cuenta':'Crear una cuenta',signup?'access':'signup'))
-  }
+  if(a==='access'||a==='signup')return accessPage(a==='signup')
   if(a==='edit'){
     popup('Editar torneo',form(a,input('Nombre','name','text',c.name,48)+input('Fecha y hora argentina','date','datetime-local',c.date)+'<label>Equipos<select name="size"><option>8</option><option>4</option></select></label>'+input('Inscripción ARS','fee','number',c.fee)+input('Premio ARS','prize','number',c.prize),'Guardar cambios'))
     $('#form select').value=c.size;return
   }
   if(a==='create')return popup('Crear torneo',form(a,input('Nombre','name','text','Open Cup',48)+input('Fecha y hora argentina','date','datetime-local')+'<label>Equipos<select name="size"><option>8</option><option>4</option></select></label>'+input('Inscripción ARS','fee','number',25000)+input('Premio ARS','prize','number',150000),'Publicar localmente'))
   if(a==='absence')return popup('Ausencia · '+person(id).nick,'<p>Comprobá la ausencia antes de sancionar.</p>'+link('Ver historial','perfil/'+c.id+'/'+id)+form('penalty','<input type="hidden" name="person" value="'+esc(id)+'">'+choice('Días · 0 advertencia','days',[0,1,7,30],0)+input('Motivo','text','text','Ausencia en '+c.name+' · '+date(c),240),'Registrar'))
-  if(a==='avatar'||a==='emblem')return popup(b.textContent,form(a,'<label>PNG o JPG · hasta 4 MB<input type="file" name="photo" required accept="image/png,image/jpeg"></label><p>Se ajusta a un cuadrado de 144 píxeles. La imagen será pública en la web local.</p>','Guardar imagen'))
+  if(a==='avatar')return popup(b.textContent,form(a,'<label>PNG o JPG · hasta 4 MB<input type="file" name="photo" required accept="image/png,image/jpeg"></label><p>Se ajusta a un cuadrado de 144 píxeles. La imagen será pública en la web local.</p>','Guardar imagen'))
   if(a==='stats')return statsForm()
   if(a==='profile'){
     const x=person()
     return popup('Tu perfil',form(a,input('Nickname','nick','text',x.nick,22)+badgeOptions('Avatar',x.icon)+optional('Descripción','bio',x.bio)+optional('SteamID64 sin verificar','steam',x.steam,17),'Guardar'))
   }
-  if(a==='club')return popup('Nuevo equipo',form(a,input('Nombre','name')+input('Sigla','tag','text','',5)+badgeOptions('Emblema','Fuego'),'Crear'))
+  if(a==='club')return popup('Nuevo equipo',form(a,input('Nombre','name')+input('Sigla','tag','text','',5)+logoInput(false),'Crear equipo'))
+  if(a==='emblem')return popup('Logo del equipo',form(a,logoInput(true),'Guardar logo'))
+  if(a==='clearLogo'){
+    const field=$('#form input[type=file]')
+    field.value=''
+    field.dispatchEvent(new Event('change',{bubbles:true}))
+    return
+  }
   if(a==='copy'){
     const box=$('input[readonly]');box.select()
     navigator.clipboard?.writeText(box.value).then(()=>toast('Enlace copiado')).catch(()=>toast('Usá Ctrl+C'))
@@ -432,6 +444,11 @@ document.addEventListener('click',e=>{
 document.addEventListener('submit',e=>{
   e.preventDefault()
   const a=e.target.dataset.action
+  if(a==='club'){
+    const {name,tag,photo}=e.target.elements
+    const values={name:name.value,tag:tag.value,icon:'Escudo'}
+    return photo.files.length?sendImage(a,photo.files[0],values):submit(a,values)
+  }
   if(a==='avatar'||a==='emblem')return sendImage(a,e.target.elements.photo.files[0])
   if(a==='series'&&!confirm('¿Publicar todas las fechas en esta plataforma local?'))return
   if(a==='stats'){
@@ -443,7 +460,7 @@ document.addEventListener('submit',e=>{
   if(a==='score'&&!confirm('El resultado hará avanzar al ganador y quedará bloqueado. ¿Confirmás?'))return
   if(a==='register'||a==='login'){
     const {email,password,repeat}=Object.fromEntries(new FormData(e.target))
-    if(a==='register'&&password!==repeat){$('#form .error').textContent='Las contraseñas no coinciden.';return}
+    if(a==='register'&&password!==repeat){$('#app .error').textContent='Las contraseñas no coinciden.';return}
     return submit(a,{email,password})
   }
   submit(a,{...payload,...Object.fromEntries(new FormData(e.target))})
@@ -456,7 +473,7 @@ function feed(){
   const alerts=[]
   for(const o of state.cups){
     const mine=o.teams.findIndex(t=>t.mine)
-    const add=(title,desc,path='copa/'+o.id)=>alerts.push({title,desc:o.name+' · '+desc,path})
+    const add=(title,desc,path='copa/'+o.id,html)=>alerts.push({title,desc:o.name+' · '+desc,path,html:html&&esc(o.name)+' · '+html})
     if(!o.games.length&&o.queue?.some(t=>t.mine))add('Lista de espera','Posición '+o.queue.find(t=>t.mine).position)
     if(admin&&o.champ!==null&&o.prize&&!o.payout)add('Premio pendiente de registro',money(o.prize))
     for(const t of o.tickets){
@@ -464,18 +481,18 @@ function feed(){
     }
     if(!o.games.length){
       const due=o.teams.filter(t=>(admin||t.mine)&&!t.paid)
-      if(due.length)add('Pago pendiente',due.map(t=>t.name).join(', '))
+      if(due.length)add('Pago pendiente',due.map(t=>t.name).join(', '),undefined,due.map(namedTeam).join(', '))
       const missing=o.teams.filter(t=>(admin||t.mine)&&t.paid&&!t.ready)
-      if(missing.length)add('Falta check-in',missing.map(t=>t.name).join(', '))
+      if(missing.length)add('Falta check-in',missing.map(t=>t.name).join(', '),undefined,missing.map(namedTeam).join(', '))
       if(admin&&o.teams.length===o.size&&o.teams.every(t=>t.ready))add(o.auto?'Sorteo programado':'Todo listo para sortear',o.auto?date(o):o.size+' equipos presentes')
     }
     o.games.forEach((g,i)=>{
       if(!ready(g)||g.score||(!admin&&!g.pair.includes(mine)))return
       const turn=g.pair[g.bans.length%2]
       const status=g.disputed?'Marcador en revisión':g.myReport?'Esperando al rival':g.paused?'Partida pausada':g.map&&o.side&&!g.side?'Elección de lado':g.map?'Mapa elegido · '+g.map:turn===mine?'Te toca vetar':'Veta '+o.teams[turn].name
-      add(status,g.pair.map(x=>o.teams[x].name).join(' vs. '),'sala/'+o.id+'/'+i)
+      add(status,g.pair.map(x=>o.teams[x].name).join(' vs. '),'sala/'+o.id+'/'+i,g.pair.map(x=>namedTeam(o.teams[x])).join(' vs. '))
     })
-    if(!admin&&mine>=0&&o.champ!==null)add(o.champ===mine?'¡Campeones!':'Copa finalizada','Ganador · '+o.teams[o.champ].name,'cuadro/'+o.id)
+    if(!admin&&mine>=0&&o.champ!==null)add(o.champ===mine?'¡Campeones!':'Copa finalizada','Ganador · '+o.teams[o.champ].name,'cuadro/'+o.id,'Ganador · '+namedTeam(o.teams[o.champ]))
   }
   for(const x of state.penalties)if(!admin&&!x.revoked)addPenalty(x)
   function addPenalty(x){alerts.push({title:x.until>Date.now()?'Suspensión':'Antecedente',desc:x.reason,path:'perfil/'+c.id})}
@@ -483,7 +500,7 @@ function feed(){
 }
 function inbox(){
   const list=feed()
-  return panel('Avisos y tareas',list.map(a=>'<a class="notice" href="#'+esc(a.path)+'"><span>'+icon(a.path.includes('/ticket/')?'ticket':a.path.startsWith('sala')?'partidas':'avisos')+'</span><div><b>'+esc(a.title)+'</b><small>'+esc(a.desc)+'</small></div>'+icon('arrow')+'</a>').join('')||'<p>No hay novedades pendientes.</p>')
+  return panel('Avisos y tareas',list.map(a=>'<a class="notice" href="#'+esc(a.path)+'"><span>'+icon(a.path.includes('/ticket/')?'ticket':a.path.startsWith('sala')?'partidas':'avisos')+'</span><div><b>'+esc(a.title)+'</b><small>'+(a.html||esc(a.desc))+'</small></div>'+icon('arrow')+'</a>').join('')||'<p>No hay novedades pendientes.</p>')
 }
 function dashboard(){
   const cups=state.cups
@@ -580,11 +597,11 @@ function profilePage(){
   const own=user===me.id,t=squad(me.id)
   const matches=state.cups.filter(o=>o.teams.some(x=>x.ids?.includes(me.id)))
   const penalties=state.penalties.filter(x=>x.id===me.id)
-  return '<section class="identity"><div class="row">'+portrait(me)+'<div><div class="cap">'+esc(t?.name||'Agente libre')+'</div><h2>'+esc(me.nick)+'</h2></div></div><p>'+esc(me.bio)+'</p>'+
+  return '<section class="identity"><div class="row">'+portrait(me)+'<div><div class="cap">'+(window.teamLogo?.(t)||'')+esc(t?.name||'Agente libre')+'</div><h2>'+esc(me.nick)+'</h2></div></div><p>'+esc(me.bio)+'</p>'+
     '<div class="actions">'+(own?btn('Editar perfil','profile','','primary')+btn('Subir avatar','avatar')+link('Mi equipo','equipos/'+c.id):'')+
     (admin?btn('Aplicar sanción','penalty',me.id):'')+'</div>'+
     (own||admin?'<p>'+esc(me.email)+' · SteamID64 '+esc(me.steam||'pendiente')+' · Sin verificar</p>':'')+'</section>'+
-    record('player',me.id)+section('Trayectoria')+panel(t?t.name:'Sin equipo',me.history.map(h=>row(esc(h.name),stamp(h.since)+' — '+(h.until?stamp(h.until):'Actual'))).join('')||'Sin historial')+
+    record('player',me.id)+section('Trayectoria')+panel(t?t.name:'Sin equipo',me.history.map(h=>row((window.teamLogo?.(state.clubs.find(x=>x.name===h.name))||'')+esc(h.name),stamp(h.since)+' — '+(h.until?stamp(h.until):'Actual'))).join('')||'Sin historial',t)+
     section('Participaciones')+panel('Planteles registrados',matches.map(o=>row(esc(o.name),link(status(o),'copa/'+o.id))).join('')||'Ninguna inscripción')+
     (own||admin?section('Disciplina')+panel('Historial privado',penalties.map(x=>row(esc(x.reason)+'<br><small>'+stamp(x.time)+' · '+(x.revoked?'Revocada':x.until===x.time?'Advertencia':(x.until>Date.now()?'Suspensión hasta ':'Finalizó ')+stamp(x.until))+'</small>',admin&&!x.revoked?btn('Revocar','revoke',x.key):'')).join('')||'Sin sanciones'):'')
 }
@@ -605,8 +622,8 @@ function clubsPage(){
     }).join('')
     const code=t.invite?.expires>Date.now()?t.invite.code:null
     const url=code?location.origin+'/#invitar/'+c.id+'/'+code:''
-    return panel(t.name,link('Historial →','club/'+c.id+'/'+t.id,'cap')+'<div class="row">'+portrait(t)+tag(t.tag)+'<b>'+(t.members.length-t.bench.length)+'/5 titulares · '+t.bench.length+' suplentes</b></div>'+members+
-    (captain?'<br>'+btn('Subir logo','emblem')+' '+btn(code?'Renovar invitación':'Generar invitación','invite')+(code?'<p>Válida por 24 horas para una persona en esta PC. Renovarla invalida el enlace anterior.</p><input readonly aria-label="Enlace" value="'+esc(url)+'">'+btn('Copiar enlace','copy'):''):''))
+    return panel(t.name,link('Historial →','club/'+c.id+'/'+t.id,'cap')+'<div class="row">'+(t.picture?'':portrait(t))+tag(t.tag)+'<b>'+(t.members.length-t.bench.length)+'/5 titulares · '+t.bench.length+' suplentes</b></div>'+members+
+    (captain?'<br>'+btn(t.picture?'Cambiar logo':'Subir logo','emblem')+' '+btn(code?'Renovar invitación':'Generar invitación','invite')+(code?'<p>Válida por 24 horas para una persona en esta PC. Renovarla invalida el enlace anterior.</p><input readonly aria-label="Enlace" value="'+esc(url)+'">'+btn('Copiar enlace','copy'):''):'') ,t)
   }).join('')
   return top+'<div class="club-list">'+cards+'</div>'+(admin?section('Comunidad')+panel('Perfiles',state.people.map(p=>row(portrait(p)+' '+esc(p.nick),link('Ver perfil','perfil/'+c.id+'/'+p.id))).join('')||'Todavía no hay cuentas con correo.'):'')
 }
@@ -627,19 +644,40 @@ function sidePanel(g){
   const clock=g.deadline?'<p>Turno restante · '+countdown(g.deadline)+'</p>':''
   if(!g.map)return ''
   if(g.side)return panel('Lados iniciales',row(team(g.pair[0]),tag(g.side))+row(team(g.pair[1]),tag(g.side==='CT'?'T':'CT')))
-  return panel('Elige lado · '+c.teams[g.pair[0]].name,clock+(admin||c.teams[g.pair[0]].mine?btn('CT','side','CT')+' '+btn('T','side','T'):'Esperando elección'))
+  return panel('Elige lado · '+c.teams[g.pair[0]].name,clock+(admin||c.teams[g.pair[0]].mine?btn('CT','side','CT')+' '+btn('T','side','T'):'Esperando elección'),state.clubs.find(t=>t.id===c.teams[g.pair[0]].club))
 }
 
-async function sendImage(action,file){
+function logoInput(required){
+  return '<label>Logo del equipo'+(required?'':' · opcional')+'<input type="file" name="photo" accept="image/png,image/jpeg" '+(required?'required':'')+'></label><small>PNG o JPG de hasta 4 MB. Se guarda en 512 × 512 px sin recortar.</small><div class="logo-choice" hidden><canvas width="100" height="100"></canvas><button type="button" data-do="clearLogo">Quitar selección</button></div>'
+}
+document.addEventListener('change',async e=>{
+  const field=e.target
+  if(field.name!=='photo'||!$('#form .logo-choice'))return
+  const file=field.files[0],box=$('#form .logo-choice')
+  box.hidden=true
+  $('#form .error').textContent=''
+  if(!file)return
+  try{
+    if(file.size>4194304||!['image/png','image/jpeg'].includes(file.type))throw Error()
+    const image=await createImageBitmap(file)
+    const ctx=box.querySelector('canvas').getContext('2d'),k=100/Math.max(image.width,image.height)
+    ctx.clearRect(0,0,100,100)
+    ctx.drawImage(image,(100-image.width*k)/2,(100-image.height*k)/2,image.width*k,image.height*k)
+    image.close()
+    box.hidden=field.files[0]!==file
+  }catch{field.value='';$('#form .error').textContent='Elegí un PNG o JPG válido de hasta 4 MB.'}
+})
+async function sendImage(action,file,values={}){
   try{
     if(!file||file.size>4194304||!['image/png','image/jpeg'].includes(file.type))throw Error()
     const img=await createImageBitmap(file)
     const canvas=document.createElement('canvas')
-    canvas.width=canvas.height=144
-    const k=144/Math.max(img.width,img.height)
-    canvas.getContext('2d').drawImage(img,(144-img.width*k)/2,(144-img.height*k)/2,img.width*k,img.height*k)
+    const size=action==='avatar'?144:512
+    canvas.width=canvas.height=size
+    const k=size/Math.max(img.width,img.height)
+    canvas.getContext('2d').drawImage(img,(size-img.width*k)/2,(size-img.height*k)/2,img.width*k,img.height*k)
     img.close()
-    await submit(action,{image:canvas.toDataURL('image/png').split(',')[1]})
+    await submit(action,{...values,image:canvas.toDataURL('image/png').split(',')[1]})
   }catch{$('#form .error').textContent='Elegí un PNG o JPG válido de hasta 4 MB.'}
 }
 
@@ -674,7 +712,7 @@ function archive(){
             for(const key of statKeys())r[key]+=stats[key]
             r.points=window.individualRating(r)
           }
-          r.history.push({o,i,g,won,gain,name:t.name,other:o.teams[g.pair[1-side]].name,score:[g.score[side],g.score[1-side]],stats})
+          r.history.push({o,i,g,won,gain,name:t.name,club:t.club,otherClub:o.teams[g.pair[1-side]].club,other:o.teams[g.pair[1-side]].name,score:[g.score[side],g.score[1-side]],stats})
         }
         add(club,t.club)
         t.ids?.forEach((id,k)=>add(player,id,k))
@@ -697,7 +735,7 @@ function standings(){
   const top='<section class="rankhead"><div class="cap">Overtime Esports / CS2</div><h1>Ranking histórico</h1><div class="actions">'+tabs+'</div></section>'
   if(mode==='hall')return top+section('Salón de campeones')+'<div class="grid">'+(data.champions.map(({o,t,final})=>{
     const champ=final.pair.indexOf(o.champ)
-    return '<article class="card winner"><div class="cap">★ Campeón · '+esc(o.date.slice(0,10).split('-').reverse().join('/'))+'</div><h2>'+esc(t.name)+'</h2><b>'+esc(o.name)+'</b><p>'+esc(t.players.join(' · '))+'</p>'+row(esc(final.map)+' · '+final.score[champ]+' – '+final.score[1-champ],link('Final →','sala/'+o.id+'/'+(o.games.length-1)))+'</article>'
+    return '<article class="card winner"><div class="cap">★ Campeón · '+esc(o.date.slice(0,10).split('-').reverse().join('/'))+'</div><h2>'+namedTeam(t)+'</h2><b>'+esc(o.name)+'</b><p>'+esc(t.players.join(' · '))+'</p>'+row(esc(final.map)+' · '+final.score[champ]+' – '+final.score[1-champ],link('Final →','sala/'+o.id+'/'+(o.games.length-1)))+'</article>'
   }).join('')||panel('El primer título está en juego','Al confirmar la primera final aparecerá el campeón.'))+'</div>'
   const teams=mode==='club'
   const rows=ordered(teams?data.club:data.player,!teams).map((r,i)=>{
@@ -722,7 +760,7 @@ function record(type,id){
     '<div class="actions">'+badges.map(tag).join(' ')+'</div>'+
     (r.titles.length?section('Trofeos')+'<div class="grid">'+r.titles.map(o=>'<a class="card winner trophy" href="#cuadro/'+o.id+'">'+icon('torneos')+'<div><b>'+esc(o.name)+'</b><small>'+date(o)+'</small></div></a>').join('')+'</div>':'')+
     (type==='player'?section('Estadísticas individuales')+(r.coverage?metrics(statLine(r))+'<p>Datos de carga manual en '+r.coverage+' de '+r.history.length+' partidas. ADR y HS se calculan sobre los totales registrados.</p>':'<p>Sin datos individuales. Los resultados del equipo no se usan para estimar bajas.</p>'):'')+
-    section('Últimas partidas')+panel('Historial',r.history.map(h=>row('<b>'+esc(h.name)+' '+h.score.join(' – ')+' '+esc(h.other)+'</b><br><small>'+esc(h.o.name)+' · '+esc(h.g.map)+(type==='club'?' · +'+h.gain+' pts':'')+(h.stats?' · '+h.stats.kills+' bajas / '+h.stats.deaths+' muertes':'')+'</small>',link(h.won?'Victoria →':'Derrota →','sala/'+h.o.id+'/'+h.i))).join(''))
+    section('Últimas partidas')+panel('Historial',r.history.map(h=>row('<b>'+namedTeam(h)+' '+h.score.join(' – ')+' '+namedTeam({name:h.other,club:h.otherClub})+'</b><br><small>'+esc(h.o.name)+' · '+esc(h.g.map)+(type==='club'?' · +'+h.gain+' pts':'')+(h.stats?' · '+h.stats.kills+' bajas / '+h.stats.deaths+' muertes':'')+'</small>',link(h.won?'Victoria →':'Derrota →','sala/'+h.o.id+'/'+h.i))).join(''))
 }
 function scoreboard(g){
   if(!g.score)return ''
@@ -730,7 +768,7 @@ function scoreboard(g){
   return section(g.statsSource||'Estadísticas · carga manual')+g.pair.map((n,j)=>panel(c.teams[n].name,c.teams[n].players.map((name,k)=>{
     const s=g.stats[j*5+k],id=c.teams[n].ids?.[k]
     return row(id?link(name,'perfil/'+c.id+'/'+id):esc(name),s.kills+' / '+s.deaths+' · '+statLine({...s,rounds:g.score[0]+g.score[1]}).slice(1).map(x=>x.join(' ')).join(' · '))
-  }).join(''))).join('')
+  }).join(''),state.clubs.find(t=>t.id===c.teams[n].club))).join('')
 }
 function statsForm(){
   const g=c.games[index]
@@ -818,5 +856,5 @@ function office(){
   return top+dashboard()
 }
 function members(query){
-  return state.people.map(x=>({x,t:squad(x.id)})).filter(({x,t})=>[x.nick,x.email,t?.name,t?.tag].join(' ').toLowerCase().includes(query.toLowerCase().trim())).map(({x,t})=>row('<b>'+esc(x.nick)+'</b> · '+esc(x.email)+'<br>'+esc(t?.name||'Sin equipo'),(state.penalties.some(p=>p.id===x.id&&!p.revoked&&p.until>Date.now())?tag('Suspendido'):'')+(t?link('Equipo','club/'+c.id+'/'+t.id):'')+link('Perfil y sanciones','perfil/'+c.id+'/'+x.id))).join('')||'Sin coincidencias.'
+  return state.people.map(x=>({x,t:squad(x.id)})).filter(({x,t})=>[x.nick,x.email,t?.name,t?.tag].join(' ').toLowerCase().includes(query.toLowerCase().trim())).map(({x,t})=>row('<b>'+esc(x.nick)+'</b> · '+esc(x.email)+'<br>'+(window.teamLogo?.(t)||'')+esc(t?.name||'Sin equipo'),(state.penalties.some(p=>p.id===x.id&&!p.revoked&&p.until>Date.now())?tag('Suspendido'):'')+(t?link('Equipo','club/'+c.id+'/'+t.id):'')+link('Perfil y sanciones','perfil/'+c.id+'/'+x.id))).join('')||'Sin coincidencias.'
 }

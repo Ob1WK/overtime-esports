@@ -87,7 +87,7 @@ export function app(path){
       check(req.method==='POST'&&req.headers.origin==='http://'+host&&req.headers['content-type']==='application/json')
       let body=''
       req.setEncoding('utf8')
-      for await(const part of req){body+=part;check(body.length<210000)}
+      for await(const part of req){body+=part;check(body.length<1600000)}
       const p=JSON.parse(body)
       if(p.action==='login'||p.action==='register'){
         const account=await authenticate(p,community.account)

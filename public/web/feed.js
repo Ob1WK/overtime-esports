@@ -1,3 +1,7 @@
+window.teamLogo=function(club){
+  if(!club?.picture)return ''
+  return '<img class="team-logo" alt="" src="/picture/'+encodeURIComponent(club.id)+'?v='+encodeURIComponent(club.picture)+'">'
+}
 // Totales ponderados por rondas. El resultado del equipo no interviene.
 window.individualRating=function({rounds,kills,deaths,damage,mvp}){
   if(!rounds)return null
@@ -5,7 +9,7 @@ window.individualRating=function({rounds,kills,deaths,damage,mvp}){
   return Math.round(100*(35*unit(kills/rounds)+35*unit(damage/(120*rounds))+
     20*unit(1-deaths/rounds)+10*unit(mvp/(0.2*rounds))))/100
 }
-window.weeklyBoard=function(cups,limit=Infinity,now=Date.now(),selected=''){
+window.weeklyBoard=function(cups,limit=Infinity,now=Date.now(),selected='',clubs=[]){
   const day=new Date(now-10800000)
   day.setUTCHours(0,0,0,0)
   day.setUTCDate(day.getUTCDate()-(day.getUTCDay()+6)%7)
@@ -23,7 +27,7 @@ window.weeklyBoard=function(cups,limit=Infinity,now=Date.now(),selected=''){
           const id=team.ids?.[k]
           const key=id||cup.id+'-'+side+'-'+k
           const path=id?'perfil/'+cup.id+'/'+encodeURIComponent(id):'jugadores/'+cup.id+'/'+side+'/'+k
-          const row=table.get(key)||{name,team:team.name,path,games:0,mvp:0,kills:0,deaths:0,rounds:0,damage:0}
+          const row=table.get(key)||{name,team:team.name,club:team.club,path,games:0,mvp:0,kills:0,deaths:0,rounds:0,damage:0}
           const stats=game.stats?.[game.pair.indexOf(side)*5+k]
           if(!stats)return
           row.games++
@@ -47,7 +51,7 @@ window.weeklyBoard=function(cups,limit=Infinity,now=Date.now(),selected=''){
     list.slice(0,limit).forEach((r,k)=>{
       const prev=list[k-1]
       if(prev&&prev.points!==r.points)place=k+1
-      html+='<a href="/jugadores#'+r.path+'"><em>'+String(place).padStart(2,'0')+'</em><span>'+safe(r.name)+'<small>'+safe(r.team)+' · '+r.games+' PJ · '+(r.damage/r.rounds).toFixed(1)+' ADR</small></span><b>'+r.points.toFixed(2)+' / 100</b></a>'
+      html+='<a href="/jugadores#'+r.path+'"><em>'+String(place).padStart(2,'0')+'</em><span>'+safe(r.name)+'<small>'+window.teamLogo(clubs.find(t=>t.id===r.club))+safe(r.team)+' · '+r.games+' PJ · '+(r.damage/r.rounds).toFixed(1)+' ADR</small></span><b>'+r.points.toFixed(2)+' / 100</b></a>'
 
     })
   }
@@ -77,6 +81,7 @@ function card(cup,champion,clubs){
   for(const [tag,text] of [['small',champion?'Campeón · CS2':status+' · CS2'],['h3',title],['p',details],['strong',date+' · '+cup.date.slice(11,16)+' ART ↗']]){
     const el=document.createElement(tag)
     el.textContent=text
+    if(champion&&tag==='h3')el.insertAdjacentHTML('afterbegin',window.teamLogo(clubs.find(t=>t.id===team.club)))
     item.append(el)
   }
   return item
@@ -115,7 +120,7 @@ async function update(){
     const {cups,clubs=[]}=latest
     const board=document.getElementById('weekly')
     if(board){
-      const content=window.weeklyBoard(cups,board.dataset.full?Infinity:5,Date.now(),location.hash)
+      const content=window.weeklyBoard(cups,board.dataset.full?Infinity:5,Date.now(),location.hash,clubs)
       if(board.dataset.snapshot!==content){
         board.innerHTML=content;board.dataset.snapshot=content
         board.querySelector('.player-summary')?.scrollIntoView({block:'center'})

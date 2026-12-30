@@ -11,9 +11,14 @@ export function directory(db){
   function upload(user,p){
     const d=read()
     const entity=p.action==='avatar'?d.people.find(x=>x.id===user):d.clubs.find(t=>t.captain===user)
-    check(entity&&typeof p.image==='string')
+    check(entity)
+    savePicture(d,entity,p)
+  }
+  function savePicture(d,entity,p){
+    check(typeof p.image==='string')
     const bytes=Buffer.from(p.image,'base64')
-    check(bytes.length<=150000&&bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'&&bytes.length>32&&bytes.readUInt32BE(16)===144&&bytes.readUInt32BE(20)===144,'Imagen inválida')
+    const size=p.action==='avatar'?144:512
+    check(bytes.length<=(size===144?150000:1150000)&&bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'&&bytes.length>32&&bytes.readUInt32BE(16)===size&&bytes.readUInt32BE(20)===size,'Imagen inválida')
     entity.picture=randomUUID()
     db.exec('BEGIN')
     try{
@@ -69,6 +74,7 @@ export function directory(db){
         check(['Fuego','Rayo','Estrella','Escudo'].includes(p.icon))
         d.clubs.push({id:randomUUID(),name,tag,icon:p.icon,captain:user,members:[user],bench:[]})
         me.history.unshift({name,since:now})
+        if(p.image)return savePicture(d,d.clubs.at(-1),p)
       }else if(p.action==='invite'){
         check(owner&&!blocked(d,user))
         club.invite={code:randomBytes(24).toString('hex'),expires:now+day}
