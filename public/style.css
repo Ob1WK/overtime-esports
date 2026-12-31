@@ -291,3 +291,41 @@ button.defend{background:#92caff}button.attack{background:#ffc16c}
 .mapTile button{font-weight:700;border-color:#ffffff66}
 .selectedMap{display:grid;padding:22px;gap:8px;border-radius:8px;min-height:160px;align-content:end;background:#211710;border-bottom:2px solid #ff6717}
 .fixture:has(img):before{background:linear-gradient(100deg,#090a0df5,#090a0da6)}
+
+/* Revisión de inscripciones */
+.entry-guide,.entry-review{overflow-wrap:anywhere}
+.entry-guide{background:#14161b;padding:22px;border:1px solid #30333b;border-left:3px solid #ff681a;border-radius:8px;margin:18px 0}
+.entry-track{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.entry-track span{border-top:3px solid #393c43;padding-top:9px;color:#b7bac4;text-transform:uppercase;font-size:13px;font-weight:700}
+.entry-track .on{color:#ff873d;border-color:#ff681a}
+.entry-next,.entry-review li,.entry-total{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.entry-next{margin-top:20px}
+.entry-next h2{font-size:24px;margin:0}
+.entry-next p,.entry-review p,.entry-context{color:#ced0d8;font-size:16px;line-height:1.45;margin:6px 0}
+.entry-next .primary{flex:none;min-height:46px}
+dialog:has(.entry-review){width:min(94%,510px);border-top:3px solid #ff6719;max-height:92dvh;padding:24px}
+dialog:has(.entry-review) h2{margin:0 0 18px;font-size:24px}
+.entry-review strong,.entry-total b{color:#ff8438;font-size:20px}
+.entry-review ol{list-style:none;margin:0;padding:0}
+.entry-review li{padding:8px 0;border-top:1px solid #303238;font-weight:700}
+.entry-review h3{margin:16px 0 10px}
+.entry-total{background:#202228;padding:14px;margin:12px 0;border-radius:5px}
+dialog:has(.entry-review) form{margin-top:15px}
+dialog:has(.entry-review) button:not(#close){width:100%;min-height:44px}
+[data-do=cancelEntry]{margin-top:8px}
+@media(max-width:650px){
+ .entry-guide{padding:16px}
+ .entry-next{display:grid;grid-template-columns:100%;margin-top:12px}
+ .entry-track{gap:4px}
+ .entry-track span{font-size:12px;letter-spacing:0}
+ .entry-next h2{font-size:21px}
+ dialog:has(.entry-review){padding:16px}
+ .entry-total{flex-wrap:wrap;gap:4px}
+}
+dialog:has(.entry-review) #close{min-width:44px;min-height:44px}
+.entry-guide .btn,.entry-guide button{max-width:100%;min-height:44px}
+.entry-guide h2{line-height:1.2}
+.entry-next>div{min-width:0}
+.entry-next .primary{align-self:center}
+.entry-context{padding:12px 0;border-block:1px solid #33363b}
+.entry-review li small{flex-shrink:0}

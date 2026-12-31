@@ -1,4 +1,10 @@
-# Overtime Esports · versión local 0.13.3
+# Overtime Esports · versión local 0.13.4
+
+### Torneos e inscripciones
+
+Las tarjetas públicas muestran fecha y hora argentina, premio, precio por equipo y ocupación. La portada configurada desde el editor tiene prioridad sobre las fotos ilustrativas de mapas. La ficha muestra reglas, planteles y partidas disponibles.
+
+Desde la ficha, el capitán inicia sesión, revisa los cinco titulares y confirma la reserva o el ingreso a la lista de espera. Una reserva no realiza un cobro. La organización sigue registrando el pago manualmente. Los equipos en espera no deben pagar hasta recibir un lugar. Las cuentas anteriores conservan la inscripción con carga manual de alias.
 
 ### Página de inicio
 

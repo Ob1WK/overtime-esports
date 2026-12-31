@@ -1,3 +1,34 @@
+// Presentación común para el catálogo y la ficha pública.
+function cupInfo(o){
+  const done=o.champ!=null,playing=!done&&o.games.length>0,free=o.size-o.teams.length
+  const wait=!done&&!playing&&!free&&(o.waitCount||0)<o.size
+  const status=done?'Finalizado':playing?'En juego':free?'Inscripción abierta':'Cupo completo'
+  const cta=done?'Ver resultados':playing?'Ver partidas':free?'Inscribir equipo':wait?'Lista de espera':'Ver copa'
+  const money=n=>'$'+n.toLocaleString('es-AR')
+  const date=o.date.slice(0,10).split('-').reverse().join('/')+' · '+o.date.slice(11,16)+' ART'
+  const maps=o.maps||[]
+  const photo=cupImage(o.id)||mapPhoto(maps[(o.id-1)%maps.length])||mapPhoto('Mirage')
+  const label='<span class="cup-state '+(done||playing||!free?'neutral':'')+'">'+status+'</span>'
+  const seats='<div class="cup-seats"><span>'+o.teams.length+' / '+o.size+' equipos</span><progress aria-label="Equipos inscriptos" max="'+o.size+'" value="'+o.teams.length+'"></progress></div>'
+  return {done,playing,free,wait,cta,photo,label,seats,date,prize:money(o.prize),fee:o.fee?money(o.fee):'Gratis'}
+}
+function cupTile(o,clubs){
+  const x=cupInfo(o),a=document.createElement('a')
+  a.className='cup-tile'
+  a.href='/torneos#copa/'+o.id
+  a.innerHTML='<div class="cup-art">'+x.photo+x.label+'<span class="cup-mode">CS2 &nbsp; / &nbsp; 5v5 · BO1'+(o.practice?' · Práctica':'')+'</span><h2></h2></div>'+
+    '<div class="cup-body"><div class="cup-date">'+x.date+'</div><div class="cup-numbers"><div>Premio<b>'+x.prize+'</b></div><div>Por equipo<b>'+x.fee+'</b></div></div>'+
+    x.seats+'<div class="cup-go">'+(x.done?'Ver resultados':x.playing?'Ver partidas':x.wait?'Ver lista de espera':'Ver torneo')+'<span aria-hidden="true">→</span></div></div>'
+  a.querySelector('h2').textContent=o.name
+  if(x.done&&o.teams[o.champ]){
+    const team=o.teams[o.champ],winner=document.createElement('div')
+    winner.className='tile-winner'
+    winner.innerHTML='Campeón · '+window.teamLogo(clubs.find(t=>t.id===team.club))
+    winner.append(team.name)
+    a.querySelector('.cup-date').after(winner)
+  }
+  return a
+}
 function mapPhoto(name){
  const key=String(name).toLowerCase().replace(/^de_/,'').replace(/\s/g,'').replace(/^dustii$/,'dust2')
  if(!['mirage','inferno','ancient','nuke','anubis','dust2','train','cache','cobblestone'].includes(key))return ''
@@ -93,12 +124,24 @@ function publicRecords({cups,clubs,people},route){
     }).join('')+'</div><h2>Ranking individual histórico</h2><p>KAST · porcentaje de rondas con baja, asistencia, supervivencia o muerte vengada. 2K+ · rondas con dos o más bajas. Aperturas · primeras bajas.</p>'+table(['Jugador','Equipo',...labels],rows)+'<h2>Equipos</h2>'+table(teamHeads,clubRows))
   }
   if(kind==='copa'&&cup){
-    return layout(cupImage(cup.id)+header('Counter-Strike 2',cup.name,'/torneos','Torneos')+badge(cup)+
-      metrics([['Equipos',cup.teams.length+' / '+cup.size],['Premio','$'+cup.prize.toLocaleString('es-AR')],['Inscripción','$'+cup.fee.toLocaleString('es-AR')],['Fecha',esc(cup.date.replace('T',' · '))+' ART']])+
-      (cup.champ===null?'<a class="primary-button" href="/panel#copa/'+cup.id+'">Ingresar a la copa →</a>':'Campeón · '+teamLink(cup,cup.champ))+
-      award(cup)+'<h2>Resultados</h2>'+table(['Mapa','Equipo','Marcador','Rival'],cup.games.filter(g=>g.score).map(g=>[matchLink(cup,g),teamLink(cup,g.pair[0]),g.score.join(' – '),teamLink(cup,g.pair[1])]))+
-      '<h2>Equipos</h2>'+table(['Nombre','Titulares'],cup.teams.map((t,n)=>[teamLink(cup,n),t.players.map((p,k)=>playerLink(cup,n,k)).join(' · ')])))
+    const x=cupInfo(cup)
+    const matches=cup.games.map((g,i)=>g.pair.every(n=>cup.teams[n])?
+      '<a class="cup-duel" href="/partidas#partida/'+cup.id+'/'+i+'"><span>'+window.teamLogo(clubs.find(t=>t.id===cup.teams[g.pair[0]].club))+esc(cup.teams[g.pair[0]].name)+'</span><b>'+(g.score?g.score.join(' : '):g.paused?'Pausa':g.live?'En vivo':'VS')+'</b><span>'+window.teamLogo(clubs.find(t=>t.id===cup.teams[g.pair[1]].club))+esc(cup.teams[g.pair[1]].name)+'</span><small>'+esc(g.map||'Mapa por definir')+' · '+(i===cup.games.length-1?'Final':i>=cup.games.length-3?'Semifinal':'Cuartos')+'</small></a>':'').join('')
+    const roster=cup.teams.map((t,i)=>'<div class="cup-team"><b>'+teamLink(cup,i)+'</b><div>'+t.players.map((p,k)=>playerLink(cup,i,k)).join(' · ')+'</div></div>').join('')
+    const notes=x.wait?'El cupo está completo. Si hay una baja, entra el primer equipo de la lista. No pagues hasta tener un lugar.':
+      x.playing?'Entrá al panel para acceder a tu sala.':!x.free?'La lista de espera está completa.':'El capitán reserva el lugar con cinco titulares. '+(cup.fee?'La organización confirma el pago antes del check-in.':'Después de reservar, hacé el check-in.')
+    return '<article class="cup-detail"><a class="cup-back" href="/torneos">← Todos los torneos</a>'+
+      '<div class="cup-art">'+x.photo+x.label+'<span class="cup-mode">Counter-Strike 2 &nbsp; / &nbsp; 5v5 · BO1</span><h1>'+esc(cup.name)+'</h1><div class="cup-date">'+x.date+'</div></div>'+
+      badge(cup)+'<div class="cup-layout"><aside><div class="cup-numbers"><div>Premio<b>'+x.prize+'</b></div><div>Por equipo<b>'+x.fee+'</b></div></div>'+x.seats+
+      (x.done?'<div class="cup-champ">Campeón'+teamLink(cup,cup.champ)+'</div>':'<p>'+notes+'</p><a class="primary-button" href="/panel#copa/'+cup.id+'">'+(x.playing?'Abrir panel':x.cta)+' →</a>')+
+      '</aside><div class="cup-main">'+(matches?'<h2>Partidas</h2>'+matches:'')+
+      (x.done?'<div class="records">'+award(cup)+'</div>':'')+
+      '<h2>Formato y reglamento</h2><div class="cup-rules"><p>Eliminación directa · Un mapa por cruce · MR12 con prórrogas MR3.</p>'+
+      (cup.rules?'<p>'+esc(cup.rules)+'</p>':'')+(cup.window?'<p>El check-in abre '+cup.window+' minutos antes del inicio y cierra al comenzar.</p>':'')+
+      '<p>Veto alternado'+(cup.seconds?' · '+cup.seconds+' s por turno':'')+(cup.side?' · El primer equipo elige lado':'')+'</p><div class="pool">'+cup.maps.map(m=>'<span>'+esc(m)+'</span>').join('')+'</div></div>'+
+      '<h2>Equipos inscriptos</h2>'+(roster||'<p>Todavía no se inscribieron equipos.</p>')+'</div></div></article>'
   }
+
   if(kind==='directory'||kind==='perfil'||kind==='jugadores')return pro({cups,clubs,people,route,tools:{esc,link,player,team,teamLink,playerLink,matchLink,practice,badge,total,add,labels,line,table,metrics,history,result,layout}})
   const teams=new Map()
   for(const t of clubs)teams.set('club/'+t.id,{name:t.name,club:t,entries:[]})

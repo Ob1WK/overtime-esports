@@ -160,6 +160,8 @@ if(homeHero){
   }
 }
 
+const catalogPage=location.pathname.replace(/\/$/,'')==='/torneos'
+if(catalogPage)document.body.classList.add('ot-catalog')
 const feeds=[...document.querySelectorAll('[data-feed]')].map(el=>({
   el,empty:el.cloneNode(true),previous:null
 }))
@@ -213,7 +215,7 @@ async function update(){
       const key=el.dataset.feed
       const list={active,past,winners}[key]
       const shown=document.querySelector('.hero-section')?list.slice(0,4):list
-      const nodes=shown.map(c=>card(c,key==='winners',clubs))
+      const nodes=shown.map(c=>catalogPage?cupTile(c,clubs):card(c,key==='winners',clubs))
       if(homeHero&&key==='active')nodes.forEach((node,i)=>{
         const cup=shown[i]
         const label=cup.games.length?'En juego':cup.teams.length>=cup.size?'Cupo completo':'Inscripción abierta'

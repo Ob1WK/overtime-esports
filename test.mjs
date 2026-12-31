@@ -571,3 +571,27 @@ test('Accesos, reservas, check-ins y vetos simultáneos sin repetir acciones',as
   assert.equal(await send(draw.teams[0].owner,'requestPause',draw.version,{game}),400)
   assert.equal(read().games[game].pauseRequest,0)
 })
+
+test('Inscripción · plantel, reserva, espera, cupón y check-in',()=>{
+  const ui=readFileSync(new URL('public/ui.js',import.meta.url),'utf8')
+  const data={people:[{id:'cap'}],clubs:[{captain:'cap',members:['cap','a','b','c'],bench:[],name:'Sur'}]}
+  const target={id:1,teams:[],queue:[],size:4,fee:25000,waitCount:0}
+  const context={data,target,document:{querySelector:()=>({}),addEventListener(){}},window:{addEventListener(){}},setInterval(){}}
+  runInNewContext(ui.replace('\nrefresh()','').replace(/^setInterval.*$/m,'')+"\nstate=data;c=target;user='cap'",context)
+  const render=()=>runInNewContext('entryGuide()',context)
+  assert.match(render(),/4 de 5 titulares/)
+  assert.doesNotMatch(render(),/data-do="join"/)
+  data.clubs[0].members.push('d')
+  assert.match(render(),/data-do="join"/)
+  target.teams=Array.from({length:4},()=>({name:'Otro'}))
+  assert.match(render(),/data-do="wait"/)
+  target.queue=[{mine:true,position:2}]
+  assert.match(render(),/Puesto 2/)
+  target.queue=[]
+  target.teams[0]={mine:true,name:'Sur',paid:false}
+  assert.match(render(),/data-do="redeem"/)
+  target.teams[0].paid=true
+  assert.match(render(),/data-do="ready"/)
+  target.teams[0].ready=true
+  assert.match(render(),/Asistencia confirmada/)
+})
