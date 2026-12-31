@@ -1,4 +1,8 @@
-# Overtime Esports · versión local 0.10
+# Overtime Esports · versión local 0.13.1
+
+### Revisión del 31/12/2026
+
+Se ajustó la portada de sponsors en celulares y el singular en los perfiles de jugadores. Para ejecutar las pruebas con datos temporales, usá node --test test.mjs. La integración con servidores de CS2 sigue pendiente.
 
 ## Administrar la web
 
