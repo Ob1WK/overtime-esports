@@ -69,6 +69,8 @@ export function app(path){
   files['/editor.js']='editor.js'
   files['/web/features.css']='web/features.css'
   files['/web/profiles.js']='web/profiles.js'
+  const pages={'/partidas':'Partidas','/estadisticas':'Estadísticas','/hall-of-fame':'Hall of Fame'}
+  for(const path of Object.keys(pages))files[path]=files[path+'/']='web/jugadores.html'
   const mime={ttf:'font/ttf',html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml'}
   const server=http.createServer(async(req,res)=>{
     res.setHeader('Cache-Control','no-store')
@@ -100,7 +102,10 @@ export function app(path){
         if(file.startsWith('web/')&&file.endsWith('.html')){
           check(!preview||user==='admin','Ingresá como administrador para ver el borrador.')
           res.setHeader('Content-Type',mime.html)
-          return res.end(site.render(file,preview))
+          let html=site.render(file,preview)
+          const page=pages[route.replace(/\/$/,'')]
+          if(page)html=html.replace('Overtime Esports · Jugadores','Overtime Esports · '+page).replace(/<main>[\s\S]*?<\/main>/,'<main><section id="arena">Cargando…</section></main>').replace('aria-current="page" class="active" href="/jugadores"','href="/jugadores"')
+          return res.end(html)
         }
         res.setHeader('Content-Type',mime[file.split('.').pop()])
         return res.end(readFileSync(new URL('./public/'+file,import.meta.url)))

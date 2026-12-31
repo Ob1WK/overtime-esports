@@ -77,6 +77,19 @@ if(demo){
   },true)
 }
 const nav=document.querySelector('.nav')
+const arena=document.getElementById('arena')
+for(const [path,title] of [['/partidas','Partidas'],['/estadisticas','Estadísticas'],['/hall-of-fame','Hall of Fame']]){
+  const a=document.createElement('a')
+  a.href=path;a.textContent=title
+  if(location.pathname.replace(/\/$/,'')===path){a.className='active';a.setAttribute('aria-current','page')}
+  nav.insertBefore(a,nav.querySelector('[href="/legales"]'))
+}
+document.addEventListener('change',event=>{
+  const key=event.target.dataset.duel
+  if(!key)return
+  const pair=Array.from(document.querySelectorAll('[data-duel]')).filter(x=>x.dataset.duel===key)
+  if(pair.length===2)location.hash=key+'/'+pair.map(x=>x.value).join('/')
+})
 const toggle=document.querySelector('.menu-button')
 toggle.addEventListener('click',()=>{
   toggle.setAttribute('aria-expanded',nav.classList.toggle('is-open'))
@@ -119,9 +132,13 @@ function display(data){
     detail.innerHTML=html
     detail.hidden=!html
     original.hidden=!!html
+    const [mode,type,left,right]=route.split('/')
+    detail.querySelectorAll('[data-duel]').forEach((el,i)=>{
+      if(el.dataset.duel===mode+'/'+type)el.value=i%2?right:left
+    })
     previousRecord=html
   }
-  if(lastRoute!==route&&lastRoute!==undefined&&route!=='contacto'&&route!=='anteriores'&&!document.getElementById(route))window.scrollTo(0,0)
+  if(!route.match(/^(oficial|practica)\//)&&lastRoute!==route&&lastRoute!==undefined&&route!=='contacto'&&route!=='anteriores'&&!document.getElementById(route))window.scrollTo(0,0)
   lastRoute=route
 }
 let pending=false
@@ -133,7 +150,7 @@ async function update(){
     if(!response.ok)throw Error('API')
     latest=await response.json()
     display(latest)
-    extraContent(latest)
+    if(!arena)extraContent(latest)
     const {cups,clubs=[]}=latest
     const board=document.getElementById('weekly')
     if(board){
@@ -159,7 +176,9 @@ async function update(){
       feed.previous=signature
     }
     applyCaptions()
-  }catch{
+  }catch(error){
+    console.error(error)
+    if(arena)arena.textContent='No se pudieron cargar los datos. Reintentando…'
     const board=document.getElementById('weekly')
     if(board&&!board.dataset.snapshot)board.textContent='No se pudo cargar el ranking. Reintentando…'
     for(const {el,previous} of feeds){
@@ -167,7 +186,7 @@ async function update(){
     }
   }finally{pending=false}
 }
-if(feeds.length||document.getElementById('weekly')||location.pathname.startsWith('/equipos')){
+if(arena||feeds.length||document.getElementById('weekly')||location.pathname.startsWith('/equipos')){
   window.addEventListener('hashchange',()=>{if(latest)display(latest);update()})
   update()
   setInterval(update,5000)

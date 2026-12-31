@@ -6,14 +6,14 @@ function publicRecords({cups,clubs,people},route){
   const team=(o,n)=>o.teams[n].club?'club/'+o.teams[n].club:'plantel/'+o.id+'/'+n
   const teamLink=(o,n)=>link('/equipos#'+team(o,n),o.teams[n].name,clubs.find(t=>t.id===o.teams[n].club))
   const playerLink=(o,n,k)=>link('/jugadores#'+player(o,n,k),o.teams[n].players[k])
-  const matchLink=(o,g)=>link('/torneos#partida/'+o.id+'/'+o.games.indexOf(g),g.map||'Partida')
+  const matchLink=(o,g)=>link('/partidas#partida/'+o.id+'/'+o.games.indexOf(g),g.map||'Partida')
   const practice=o=>o.practice||o.log?.some(e=>e.label==='Práctica creada con pagos ficticios')
   const badge=o=>practice(o)?'<small class="demo">Práctica · datos simulados</small>':''
-  const total=()=>({rounds:0,kills:0,deaths:0,hs:0,damage:0,mvp:0})
-  const add=(a,s,g)=>{if(s)for(const key of Object.keys(a))a[key]+=key==='rounds'?g.score[0]+g.score[1]:s[key]}
+  const total=()=>({rounds:0,kills:0,deaths:0,hs:0,damage:0,mvp:0,kast:0,multi:0,opening:0,clutches:0})
+  const add=(a,s,g)=>{if(s)for(const key of Object.keys(a))a[key]=s[key]==null&&key!=='rounds'||a[key]===null?null:a[key]+(key==='rounds'?g.score[0]+g.score[1]:s[key])}
   const fmt=x=>x.toFixed(2)
-  const labels=['Rating','Bajas','Muertes','K/D','HS','HS %','Daño','ADR','MVP','Rondas']
-  const line=s=>s.rounds?[fmt(window.individualRating(s)),s.kills,s.deaths,s.deaths?fmt(s.kills/s.deaths):'—',s.hs,s.kills?Math.round(100*s.hs/s.kills)+'%':'—',s.damage,(s.damage/s.rounds).toFixed(1),s.mvp,s.rounds]:labels.map(()=>'—')
+  const labels=['Rating','Bajas','Muertes','K/D','HS','HS %','Daño','ADR','MVP','Rondas','KAST','2K+','Aperturas','Clutches']
+  const line=s=>s.rounds?[fmt(window.individualRating(s)),s.kills,s.deaths,s.deaths?fmt(s.kills/s.deaths):'—',s.hs,s.kills?Math.round(100*s.hs/s.kills)+'%':'—',s.damage,(s.damage/s.rounds).toFixed(1),s.mvp,s.rounds,s.kast==null?'—':(100*s.kast/s.rounds).toFixed(1)+'%',s.multi??'—',s.opening??'—',s.clutches??'—']:labels.map(()=>'—')
   const table=(heads,rows)=>rows.length?'<div class="stats-scroll"><table><thead><tr>'+heads.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>Sin resultados por ahora.</p>'
   const metrics=entries=>'<div class="statgrid">'+entries.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div>'
   const history=(o,n)=>o.games.filter(g=>g.score&&g.pair.includes(n))
@@ -26,15 +26,70 @@ function publicRecords({cups,clubs,people},route){
     const s=total();add(s,g.stats?.[j*5+k],g)
     return [playerLink(o,n,k),...line(s)]
   }))).join('')
-  if(kind==='partida'&&cup?.games[a]?.score){
-    const g=cup.games[a]
-    return layout(header(cup.name,g.map+' · '+g.score.join(' – '),'/torneos#copa/'+cup.id,'Torneo')+badge(cup)+teamLink(cup,g.pair[0])+' vs. '+teamLink(cup,g.pair[1])+scores(cup,g))
+  const page=typeof location==='undefined'?'':location.pathname?.split('/')[1]
+  const games=cups.flatMap(o=>o.games.flatMap((g,i)=>g.pair.every(n=>n!=null)?[{o,g,i}]:[])).sort((x,y)=>(y.g.closed||0)-(x.g.closed||0))
+  const board=(o,g)=>'<div class="duel">'+teamLink(o,g.pair[0])+'<strong>'+(g.score?.join(' : ')||'VS')+'</strong>'+teamLink(o,g.pair[1])+'</div>'
+  const phase=g=>g.score?'Finalizada':g.paused?'Pausada':g.disputed?'En revisión':g.live?'En vivo':g.map?'En sala':'Preparación'
+  const card=({o,g,i})=>'<article class="meeting"><small>'+esc(o.name)+' · '+phase(g)+' · '+esc(g.map||'BO1')+'</small>'+badge(o)+board(o,g)+link('/partidas#partida/'+o.id+'/'+i,'Ver partida →')+'</article>'
+  const rank=(items)=>{
+    const list=new Map()
+    for(const {o,g} of items)if(g.score&&g.stats)g.pair.forEach((n,j)=>o.teams[n].players.forEach((name,k)=>{
+      const key=o.teams[n].ids?.[k]||player(o,n,k)
+      if(!list.has(key))list.set(key,{o,n,k,s:total()})
+      add(list.get(key).s,g.stats[j*5+k],g)
+    }))
+    return [...list.values()].sort((x,y)=>window.individualRating(y.s)-window.individualRating(x.s)||y.s.rounds-x.s.rounds)
+  }
+  const star=({o,n,k,s})=>'<div class="star">'+playerLink(o,n,k)+'<strong>'+line(s)[0]+'</strong><small>'+teamLink(o,n)+'</small></div>'
+  const crown=o=>rank(games.filter(x=>x.o===o))[0]
+  const award=o=>o.champ!=null&&crown(o)?'<h2>MVP del torneo</h2>'+star(crown(o)):''
+  if(kind==='partida'&&cup?.games[a]?.pair?.every(n=>n!=null)){
+    const g=cup.games[a],keys=g.pair.map(n=>team(cup,n)),top=rank([{o:cup,g}])[0]
+    const past=games.filter(x=>x.g!==g&&x.g.score&&(!g.closed||x.g.closed<g.closed)&&!!practice(x.o)===!!practice(cup)&&x.g.pair.every(n=>keys.includes(team(x.o,n))))
+    return layout(header(phase(g)+' · '+(g.map||'Mapa a definir'),cup.name,'/partidas','Partidas')+badge(cup)+board(cup,g)+
+      link('/torneos#copa/'+cup.id,'Ver torneo →')+'<h2>Veto de mapas</h2><div class="banline">'+g.bans.map((m,j)=>'<span>'+teamLink(cup,g.pair[j%2])+' × '+esc(m)+'</span>').join('')+'</div>'+
+      (g.side?'<p>'+teamLink(cup,g.pair[0])+' empieza en '+esc(g.side)+'</p>':'')+(top?'<h2>Mejor actuación</h2>'+star(top):'')+scores(cup,g)+'<h2>Enfrentamientos anteriores</h2>'+(past.map(card).join('')||'<p>Sin cruces anteriores registrados.</p>'))
+  }
+  const fallback=page==='partidas'?'':!games.some(x=>!practice(x.o)&&x.g.stats)&&games.some(x=>practice(x.o))?'practica':'oficial'
+  const tabs=items=>'<div class="arenaTabs">'+items.map(([path,title])=>'<a class="'+((kind||fallback)===path?'selected':'')+'" href="/'+page+'#'+path+'">'+title+'</a>').join('')+'</div>'
+  const intro=(title,sub)=>'<div class="page-hero"><span class="eyebrow">Overtime · Counter-Strike 2</span><h1>'+title+'</h1><p>'+sub+'</p></div>'
+  if(page==='partidas'){
+    const shown=games.filter(({g})=>route==='finalizadas'?g.score:route==='vivo'?g.live&&!g.score:route==='proximas'?!g.score&&!g.live:true)
+    return layout(intro('Partidas','Seguí cada cruce desde el veto hasta el resultado.')+tabs([['','Todas'],['proximas','Próximas'],['vivo','En vivo'],['finalizadas','Finalizadas']])+
+      '<div class="meetings">'+(shown.map(card).join('')||'<p>No hay partidas en esta categoría.</p>')+'</div>')
+  }
+  if(page==='estadisticas'||page==='hall-of-fame'){
+    const hall=page==='hall-of-fame',sim=kind==='practica'||!kind&&!games.some(x=>!practice(x.o)&&x.g.stats)&&games.some(x=>practice(x.o))
+    const pool=games.filter(x=>!!practice(x.o)===sim),all=rank(pool)
+    const monday=new Date(Date.now()-10800000)
+    monday.setUTCHours(0,0,0,0);monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7)
+    const weekly=rank(pool.filter(x=>x.g.closed>=+monday+10800000))
+    const title=intro(hall?'Hall of Fame':'Estadísticas',hall?'Campeones y figuras de cada torneo.':'Rating Overtime · rendimiento individual sobre 100.')+
+      tabs([['oficial','Oficial'],['practica','Práctica']])+(sim?'<p class="demo">PRÁCTICA · Datos simulados fuera de la clasificación oficial</p>':'')
+    if(hall)return layout(title+'<h2>Campeones y MVP</h2><div class="meetings">'+(cups.filter(o=>!!practice(o)===sim&&o.champ!=null).map(o=>'<article class="meeting">'+link('/torneos#copa/'+o.id,o.name)+'<h2>★ '+teamLink(o,o.champ)+'</h2>'+award(o)+'</article>').join('')||'<p>Todavía no hay campeones.</p>')+'</div><h2>Mejores ratings históricos</h2><div class="five">'+all.slice(0,5).map(star).join('')+'</div>')
+    const teams=new Map()
+    for(const {o,g} of pool)if(g.score)for(const n of g.pair){
+      const key=team(o,n),t=teams.get(key)||{o,n,pj:0,w:0,d:0}
+      t.pj++;t.w+=Number(g.winner===n);t.d+=(g.score[0]-g.score[1])*(g.pair[0]===n?1:-1);teams.set(key,t)
+    }
+    const options=[...teams.values()].map(({o,n})=>[teamLink(o,n),o.teams[n].name])
+    const compare=(list,type,base)=>list.length<2?'':'<label>'+type+' <select data-duel="'+base+'">'+list.map((v,i)=>'<option value="'+i+'">'+esc(v[1])+'</option>').join('')+'</select> vs. <select data-duel="'+base+'">'+list.map((v,i)=>'<option '+(i===1?'selected':'')+' value="'+i+'">'+esc(v[1])+'</option>').join('')+'</select></label>'
+    const prefix=sim?'practica':'oficial'
+    const leaders=all.map(({o,n,k,s})=>[playerLink(o,n,k),o.teams[n].players[k],s])
+    const clubRows=[...teams.values()].map(({o,n,pj,w,d})=>[teamLink(o,n),pj,w,pj-w,Math.round(100*w/pj)+'%',d])
+    const teamHeads=['Equipo','PJ','Victorias','Derrotas','Efectividad','Dif. rondas']
+    const rows=all.map(({o,n,k,s})=>[playerLink(o,n,k),teamLink(o,n),...line(s)])
+    const duel=(list,type,head,lines)=>compare(list,type,prefix+'/'+type)+(id===type&&lines[a]&&lines[b]?table(head,[lines[a],lines[b]]):lines.length>=2?table(head,lines.slice(0,2)):'')
+    return layout(title+'<h2>Quinteto de la semana</h2><div class="five">'+(weekly.slice(0,5).map(star).join('')||'<p>Sin estadísticas esta semana.</p>')+'</div><h2>Comparador</h2><div class="versusPick">'+duel(leaders,'Jugadores',['Jugador','Equipo',...labels],rows)+duel(options,'Equipos',teamHeads,clubRows)+'</div><h2>Récords individuales</h2><div class="five">'+['kills','opening','multi','clutches','mvp'].map((key,i)=>{
+      const best=all.filter(x=>x.s[key]!=null).sort((x,y)=>y.s[key]-x.s[key])[0]
+      return best?'<div class="star"><small>'+['Bajas','Aperturas','Multikills','Clutches','MVP de ronda'][i]+'</small><strong>'+best.s[key]+'</strong>'+playerLink(best.o,best.n,best.k)+'</div>':''
+    }).join('')+'</div><h2>Ranking individual histórico</h2><p>KAST · porcentaje de rondas con baja, asistencia, supervivencia o muerte vengada. 2K+ · rondas con dos o más bajas. Aperturas · primeras bajas.</p>'+table(['Jugador','Equipo',...labels],rows)+'<h2>Equipos</h2>'+table(teamHeads,clubRows))
   }
   if(kind==='copa'&&cup){
     return layout(cupImage(cup.id)+header('Counter-Strike 2',cup.name,'/torneos','Torneos')+badge(cup)+
       metrics([['Equipos',cup.teams.length+' / '+cup.size],['Premio','$'+cup.prize.toLocaleString('es-AR')],['Inscripción','$'+cup.fee.toLocaleString('es-AR')],['Fecha',esc(cup.date.replace('T',' · '))+' ART']])+
       (cup.champ===null?'<a class="primary-button" href="/panel#copa/'+cup.id+'">Ingresar a la copa →</a>':'Campeón · '+teamLink(cup,cup.champ))+
-      '<h2>Resultados</h2>'+table(['Mapa','Equipo','Marcador','Rival'],cup.games.filter(g=>g.score).map(g=>[matchLink(cup,g),teamLink(cup,g.pair[0]),g.score.join(' – '),teamLink(cup,g.pair[1])]))+
+      award(cup)+'<h2>Resultados</h2>'+table(['Mapa','Equipo','Marcador','Rival'],cup.games.filter(g=>g.score).map(g=>[matchLink(cup,g),teamLink(cup,g.pair[0]),g.score.join(' – '),teamLink(cup,g.pair[1])]))+
       '<h2>Equipos</h2>'+table(['Nombre','Titulares'],cup.teams.map((t,n)=>[teamLink(cup,n),t.players.map((p,k)=>playerLink(cup,n,k)).join(' · ')])))
   }
   if(kind==='directory'||kind==='perfil'||kind==='jugadores')return pro({cups,clubs,people,route,tools:{esc,link,player,team,teamLink,playerLink,matchLink,practice,badge,total,add,labels,line,table,metrics,history,result,layout}})

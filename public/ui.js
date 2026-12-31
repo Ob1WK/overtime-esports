@@ -45,6 +45,15 @@ async function refresh(poll=false){
     const draft=$('#chat')?.value, typing=document.activeElement.id==='chat', caret=$('#chat')?.selectionStart
     const prior=poll&&state?JSON.stringify(feed()):''
     state=next;render()
+    if(audioRoom&&alertsOn){
+      const turns=state.cups.flatMap(o=>o.games.map((g,i)=>{
+        if(g.score||g.paused||g.pair.includes(null)||!(g.slot>=0||g.chat))return ''
+        const turn=g.presence?.includes(false)?(g.slot>=0&&!g.presence[g.slot]?'ready':''):!g.map?(o.teams[g.pair[g.bans.length%2]].mine?'ban'+g.bans.length:''):o.side&&!g.side?(o.teams[g.pair[0]].mine?'side':''):g.live?'live':g.address?'join':''
+        return turn?o.id+'-'+i+'-'+turn:''
+      })).filter(Boolean)
+      if(turns.some(x=>!lastTurns.includes(x)))chime()
+      lastTurns=turns
+    }
     if(draft&&$('#chat'))$('#chat').value=draft
     if(typing&&$('#chat')){ $('#chat').focus({preventScroll:true});$('#chat').setSelectionRange(caret,caret) }
     if(poll&&!typing&&prior!==JSON.stringify(feed()))toast('Actividad nueva · revisá tus avisos')
@@ -108,7 +117,7 @@ function flag(text){
   return '<span class="flag '+mode+'"><i></i>'+esc(text)+'</span>'
 }
 function gameState(g){
-  return g.score?'Finalizada':g.paused?'Pausada':g.disputed?'En revisión':g.presence?.includes(false)?'Presentes '+g.presence.filter(Boolean).length+'/10':!g.map?'Veto':g.deadline&&!g.side?'Eligiendo lado':'En sala'
+  return g.score?'Finalizada':g.paused?'Pausada':g.disputed?'En revisión':g.live?'En vivo':g.presence?.includes(false)?'Presentes '+g.presence.filter(Boolean).length+'/10':!g.map?'Veto':g.deadline&&!g.side?'Eligiendo lado':'En sala'
 }
 function symbol(t){
   if(!t)return '<span class="monogram empty">?</span>'
@@ -255,10 +264,38 @@ function gameGuide(g,turn,can){
   return '<div class="gameguide"><ol>'+steps.map((s,k)=>'<li class="'+(k===step?'current':k<step?'done':'')+'">'+(k<step?'✓':k+1)+' · '+s+'</li>').join('')+'</ol><h2>'+title+'</h2><p>'+info+'</p></div>'
 }
 
+let audioRoom,alertsOn=false,lastTurns=[]
+function chime(){
+  const tone=audioRoom.createOscillator(),gain=audioRoom.createGain(),t=audioRoom.currentTime
+  tone.frequency.value=780
+  gain.gain.setValueAtTime(.1,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.35)
+  tone.connect(gain).connect(audioRoom.destination);tone.start();tone.stop(t+.36)
+}
+function mapArt(name){
+  const shapes={
+    Mirage:'M0 40H32V24H47V40H100V72H80V56A12 12 0 0 0 56 56V72H0Z M115 72V16L123 6L131 16V72Z',
+    Inferno:'M0 35L28 17L56 35V72H0Z M60 72V18L72 2L84 18V72Z M86 72V43L120 20L156 43V72Z',
+    'Dust II':'M0 72V45H18V32H44V45H54Q72 5 90 45H100V23H115V55H150V72Z',
+    Ancient:'M10 72V57H30V45H47V32H60V17H90V32H103V45H120V57H140V72Z M0 60L15 22L30 60Z',
+    Nuke:'M10 72Q24 40 17 14H46Q39 40 53 72Z M55 72Q69 40 62 14H91Q84 40 98 72Z M100 72V45H115V5H122V45H150V72Z',
+    Anubis:'M2 72L14 25H43L55 72Z M60 72L64 13L69 2L74 13L78 72Z M83 72L98 24H126L140 72Z',
+    Train:'M0 72V52H92V72Z M96 72V33H132L149 52V72Z M15 52V14H20V52Z M2 14V10H140V14Z'
+  }
+  if(!Object.hasOwn(shapes,name))return ''
+  return '<svg viewBox="0 0 150 72" preserveAspectRatio="none" aria-hidden="true"><circle cx="106" cy="26" r="16" fill="#ffedc5" opacity=".8"/><path fill="#fff" opacity=".16" d="M0 50L49 20L105 50L140 18L150 30V72H0Z"/><path fill="#151824" opacity=".8" d="'+shapes[name]+'"/><path fill="#101015" d="M0 57L47 66L150 56V72H0Z"/></svg>'
+}
+function lineups(g){
+  return '<div class="duo">'+g.pair.map(n=>'<div>'+c.teams[n].players.map((name,k)=>{
+    const id=c.teams[n].ids?.[k],p=id&&person(id)
+    return '<a href="/jugadores#'+(id?'perfil/'+c.id+'/'+id:'jugadores/'+c.id+'/'+n+'/'+k)+'">'+(p?.picture?'<img src="/picture/'+id+'?v='+p.picture+'" alt="">':'<b>'+esc(name.slice(0,2).toUpperCase())+'</b>')+'<small>'+esc(name)+'</small></a>'
+  }).join('')+'</div>').join('')+'</div>'
+}
 function roomTools(g){
   if(g.score)return ''
   const waiting=g.presence?.includes(false)
-  let out=''
+  let out='<div class="actions">'+btn(alertsOn?'Silenciar avisos':'Activar avisos sonoros','roomSounds')+'<a href="/partidas#partida/'+c.id+'/'+index+'">Ficha pública ↗</a></div>'
+  if(g.connectUntil)out+=panel('Ingreso al servidor',g.connectUntil>Date.now()?countdown(g.connectUntil)+' · Tiempo recomendado para entrar':'Tiempo cumplido · la organización confirma el inicio')
+  if(admin&&g.map&&(!c.side||g.side)&&!g.paused)out+='<div class="actions">'+(g.address&&!g.live?btn('Dar 5 min para entrar','connectWindow'):'')+btn(g.live?'Volver a sala':'Marcar en vivo','live')+'</div>'
   if(waiting){
     const lists=g.pair.map((n,j)=>'<section><b>'+team(n)+'</b>'+c.teams[n].players.map((x,i)=>{
       const k=j*5+i
@@ -284,8 +321,8 @@ function room(){
   const chat=g.chat?panel('Chat privado de la sala','<div class="chat">'+g.chat.map(m=>'<b>'+esc(m.actor)+'</b> <time>'+time(m.time)+'</time><p>'+esc(m.text)+'</p>').join('')+'</div>'+
     form('chat','<input id="chat" name="text" placeholder="Mensaje a la sala" required maxlength="300">','Enviar','class="row"')+'<br>'+btn('Abrir ticket','ticket')):panel(g.slot>=0?'Chat de capitanes':'Sala pública','Solo los capitanes de este cruce y la organización pueden acceder al chat.')
   return heading()+'<div class="spread matchheading"><h2>Partida '+(index+1)+'</h2>'+flag(gameState(g))+'</div>'+
-    '<div class="panel versus">'+matchTeam(g.pair[0])+'<h2><strong>'+(g.score?.join(' : ')||'VS')+'</strong></h2>'+matchTeam(g.pair[1])+'</div>'+gameGuide(g,turn,can)+roomTools(g)+rosters(g)+'<div class="columns"><div>'+
-    (admin&&!g.score?'<div class="controls">'+btn(g.paused?'Reanudar partida':'Pausar partida','pause')+'</div>':'')+(g.presence?.includes(false)?'':panel(g.paused?'En pausa':g.map?'Mapa · '+g.map:'Veto de mapas · '+g.bans.length+'/6',(!g.paused&&!g.map?'<div class="spread turn"><b>Turno de '+team(turn)+'</b>'+(g.deadline?countdown(g.deadline):'')+'</div>'+(admin?'<p>Estás moderando el veto</p>':'')+'<div class="vetoGrid">'+maps.map(m=>'<div class="mapTile zone'+c.maps.indexOf(m)+'"><b>'+esc(m)+'</b>'+(can?btn('Vetar '+m,'ban',m):'<small>Disponible</small>')+'</div>').join('')+'</div>':'')+bans))+
+    '<div class="panel versus">'+matchTeam(g.pair[0])+'<h2><strong>'+(g.score?.join(' : ')||'VS')+'</strong></h2>'+matchTeam(g.pair[1])+'</div>'+lineups(g)+gameGuide(g,turn,can)+roomTools(g)+rosters(g)+'<div class="columns"><div>'+
+    (admin&&!g.score?'<div class="controls">'+btn(g.paused?'Reanudar partida':'Pausar partida','pause')+'</div>':'')+(g.presence?.includes(false)?'':panel(g.paused?'En pausa':g.map?'Mapa · '+g.map:'Veto de mapas · '+g.bans.length+'/6',(!g.paused&&!g.map?'<div class="spread turn"><b>Turno de '+team(turn)+'</b>'+(g.deadline?countdown(g.deadline):'')+'</div>'+(admin?'<p>Estás moderando el veto</p>':'')+'<div class="vetoGrid">'+maps.map(m=>'<div class="mapTile zone'+c.maps.indexOf(m)+'">'+mapArt(m)+'<b>'+esc(m)+'</b>'+(can?btn('Vetar '+m,'ban',m):'<small>Disponible</small>')+'</div>').join('')+'</div>':'')+bans))+
     sidePanel(g)+scorePanel(g)+
     (g.score?panel('Ganador',team(g.winner)+'<p>Confirmado por · '+esc(g.source||'Organización')+'</p>'):'')+'</div>'+chat+'</div>'+scoreboard(g)+tickets()+'<br>'+link('Volver al cuadro','cuadro/'+c.id)
 }
@@ -396,6 +433,14 @@ document.addEventListener('click',e=>{
   const {do:a,id}=b.dataset
   payload={}
   if(['voidExpense','leaveQueue','schedule'].includes(a)&&!confirm(b.textContent+' · '+c.name+' ¿Confirmás?'))return
+  if(a==='roomSounds'){
+    audioRoom??=new AudioContext()
+    audioRoom.resume()
+    alertsOn=!alertsOn
+    if(alertsOn)chime()
+    b.textContent=alertsOn?'Silenciar avisos':'Activar avisos sonoros'
+    return
+  }
   if(a==='copyConnect')return navigator.clipboard?.writeText('connect '+id).then(()=>toast('Comando copiado')).catch(()=>toast('Copiá el comando de la sala'))
   if(a==='setServer')return popup('Servidor de la partida',form('address',input('Dirección y puerto','address','text',id,120)+'<small>Ejemplo · cs.ejemplo.com:27015. Solo para titulares y organización. El servidor debe estar encendido. Las pausas afectan únicamente a la sala web.</small>','Guardar servidor'))
   if(a==='monthly')return monthlyCSV(id)
@@ -489,7 +534,7 @@ document.addEventListener('submit',async e=>{
   if(a==='stats'){
     if(!confirm('¿Confirmás los datos de los diez titulares? La carga queda bloqueada.'))return
     const f=new FormData(e.target)
-    return submit('stats',{rows:Array.from({length:10},(_,i)=>Object.fromEntries(statKeys().map(k=>[k,f.get(k+i)])))})
+    return submit('stats',{rows:Array.from({length:10},(_,i)=>Object.fromEntries([...statKeys(),'kast','multi','opening','clutches'].map(k=>[k,f.get(k+i)])))})
   }
   if(a==='report'&&!confirm('Revisá el orden de los equipos. Solo podés enviar el marcador una vez. ¿Confirmás?'))return
   if(a==='score'&&!confirm('El resultado hará avanzar al ganador y quedará bloqueado. ¿Confirmás?'))return
@@ -808,8 +853,8 @@ function scoreboard(g){
 function statsForm(){
   const g=c.games[index]
   const labels=['Bajas','Muertes','Bajas HS','Daño','MVP']
-  const fields=g.pair.map((n,j)=>'<h3>'+team(n)+'</h3>'+c.teams[n].players.map((x,i)=>'<b>'+esc(x)+'</b><div class="statfields">'+statKeys().map((k,l)=>input(labels[l],k+(j*5+i),'number')).join('')+'</div>').join('')).join('')
-  popup('Estadísticas',form('stats','<p>Cargá totales por jugador, no porcentajes. Usá solo datos comprobados.</p>'+fields,'Guardar datos'))
+  const fields=g.pair.map((n,j)=>'<h3>'+team(n)+'</h3>'+c.teams[n].players.map((x,i)=>'<b>'+esc(x)+'</b><div class="statfields">'+statKeys().map((k,l)=>input(labels[l],k+(j*5+i),'number')).join('')+['kast','multi','opening','clutches'].map((k,l)=>input(['Rondas KAST','Rondas 2K+','Primeras bajas','Clutches ganados'][l],k+(j*5+i),'number').replace('required','')).join('')+'</div>').join('')).join('')
+  popup('Estadísticas',form('stats','<p>Cargá totales por jugador, no porcentajes. Los cuatro últimos campos son opcionales.</p>'+fields,'Guardar datos'))
 }
 
 function due(o,t){return o.fee-(t.discount||0)}

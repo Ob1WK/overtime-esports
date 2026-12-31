@@ -184,9 +184,15 @@ export function apply(c,p,user) {
       check(Array.isArray(p.rows)&&p.rows.length===10,'Se necesitan los diez titulares')
       g.stats=p.rows.map(r=>{
         const kills=number(r.kills,rounds*5)
-        return {kills,deaths:number(r.deaths,rounds),hs:number(r.hs,kills),damage:number(r.damage,rounds*500),mvp:number(r.mvp,rounds)}
+        const extra={}
+        for(const key of ['kast','multi','opening','clutches']){
+          if(r[key]!=null&&r[key]!=='')extra[key]=number(r[key],rounds)
+        }
+        check((extra.multi||0)*2<=kills&&(extra.opening||0)<=kills,'Revisá las bajas y multikills')
+        return {...extra,kills,deaths:number(r.deaths,rounds),hs:number(r.hs,kills),damage:number(r.damage,rounds*500),mvp:number(r.mvp,rounds)}
       })
       check(g.stats.reduce((sum,r)=>sum+r.mvp,0)<=rounds,'Más MVP que rondas')
+      check(g.stats.reduce((sum,r)=>sum+(r.opening||0),0)<=rounds,'Más primeras bajas que rondas')
       g.statsSource='Carga manual'
       label='Estadísticas cargadas'
     }else if(action==='ticket'){
@@ -196,16 +202,28 @@ export function apply(c,p,user) {
       label='Ticket abierto'
     } else {
       check(!g.score)
-      if(action==='address'){
+      if(action==='connectWindow'||action==='live'){
+        check(admin&&g.map&&(!c.side||g.side)&&!g.paused)
+        if(action==='connectWindow'){
+          check(g.address&&!g.live)
+          g.connectUntil=Date.now()+300000
+          label='Ingreso al servidor · 5 minutos'
+        }else{
+          g.live=!g.live
+          delete g.connectUntil
+          label=g.live?'En vivo':'En sala'
+        }
+      } else if(action==='address'){
         check(admin)
         const address=field(p.address,120)
         const [host,port]=address.split(':')
         check(/^[a-z0-9.-]+:[0-9]{1,5}$/i.test(address)&&host.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(x))&&+port>0&&+port<=65535,'Ingresá host:puerto, por ejemplo cs.ejemplo.com:27015')
+        delete g.connectUntil
         g.address=address
         label='Servidor asignado'
       } else if(action==='clearAddress'){
         check(admin)
-        delete g.address
+        delete g.connectUntil;delete g.address
         label='Servidor retirado'
       } else if(action==='simulateReady'){
         check(admin&&c.practice&&!g.presence&&!g.paused&&!g.bans.length&&!g.map)
@@ -262,7 +280,7 @@ export function apply(c,p,user) {
         g.source=admin?'Organización':'Ambos capitanes'
         g.closed=Date.now()
         g.score=[a,b]
-        delete g.address;delete g.pauseRequest
+        delete g.address;delete g.pauseRequest;delete g.live
         g.winner=g.pair[a>b?0:1]
         const next=c.games[c.size/2+Math.floor(id/2)]
         if(next){next.pair[id%2]=g.winner;arm(c,next)}

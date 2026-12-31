@@ -510,3 +510,15 @@ test('Sala 5v5 · asistencia, permisos y pausa',()=>{
   act('ban',ids[0],{map:c.maps[0]})
   assert.equal(g.bans.length,1)
 })
+
+test('Práctica · los totales avanzados coinciden con las rondas',()=>{
+  for(const g of example().games){
+    const rounds=g.score[0]+g.score[1]
+    const sum=k=>g.stats.reduce((n,r)=>n+r[k],0)
+    assert.equal(sum('opening'),rounds)
+    assert.equal(sum('mvp'),rounds)
+    assert.equal(sum('kills'),sum('deaths'))
+    assert.equal(sum('damage'),100*sum('kills'))
+    assert(g.stats.every(r=>r.kast<=rounds&&r.kast>=rounds-r.deaths&&r.multi*2<=r.kills))
+  }
+})
