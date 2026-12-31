@@ -208,11 +208,19 @@ export function app(path){
         const row=db.prepare('SELECT data FROM cups WHERE id=?').get(+p.id)
         check(row,'Torneo inexistente')
         const c=JSON.parse(row.data)
-        check(['chat','report','present','requestPause'].includes(p.action)||p.version===c.version,'La copa cambió. Revisá el estado y volvé a intentar.')
+        // Cada operación se valida también en apply contra la copa recién leída.
+        // No invalidar una sala por actividad en otra ni una inscripción por otra.
+        const game=c.games[p.game], team=c.teams[p.team]
+        const independent=['chat','report','present','requestPause','side','redeem','ticket','reply'].includes(p.action)
+          || (['join','wait'].includes(p.action)&&Number.isInteger(p.version)&&p.version>=(c.entryVersion??0)&&p.version<c.version)
+          || (p.action==='ban'&&game&&p.turn===game.bans.length)
+          || (p.action==='ready'&&team&&team.owner===user&&p.wasReady===team.ready&&p.teamName===team.name)
+        check(independent||p.version===c.version,'La copa cambió. Revisá el estado y volvé a intentar.')
         const entry=['join','wait'].includes(p.action)?community.roster(user,c,p):null
         apply(c,p,user)
         if(entry)Object.assign((p.action==='join'?c.teams:c.queue).at(-1),entry)
         if(p.action!=='chat')c.version++
+        if(['edit','rules'].includes(p.action))c.entryVersion=c.version
         db.prepare('UPDATE cups SET data=? WHERE id=?').run(JSON.stringify(c),+p.id)
         record('#'+Number(p.id)+' · '+c.name+' · '+(p.action==='chat'?'Sala '+(+p.game+1):c.log[0]?.label||''))
       }

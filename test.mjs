@@ -522,3 +522,52 @@ test('Práctica · los totales avanzados coinciden con las rondas',()=>{
     assert(g.stats.every(r=>r.kast<=rounds&&r.kast>=rounds-r.deaths&&r.multi*2<=r.kills))
   }
 })
+
+test('Accesos, reservas, check-ins y vetos simultáneos sin repetir acciones',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'ot-parallel-')),file=join(dir,'qa.sqlite')
+  const s=app(file),db=new DatabaseSync(file)
+  t.after(async()=>{
+    db.close()
+    if(s.listening){s.close();await once(s,'close')}
+    rmSync(dir,{recursive:true,force:true})
+  })
+  s.listen(0,'127.0.0.1')
+  await once(s,'listening')
+  const origin='http://127.0.0.1:'+s.address().port
+  const post=(cookie,data)=>fetch(origin+'/api',{method:'POST',headers:{origin,cookie,'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const read=()=>JSON.parse(db.prepare('SELECT data FROM cups WHERE id=1').get().data)
+  const save=c=>db.prepare('UPDATE cups SET data=? WHERE id=1').run(JSON.stringify(c))
+  save(create({name:'QA',size:4,date:'2030-01-01T14:00',prize:0,fee:0}))
+  const auth=credentials(db)
+  const users=['admin','uno','dos','tres','cuatro','cinco']
+  const cookies=await Promise.all(users.map(async user=>{
+    const input={email:user+'@example.test',password:'Clave local de pruebas 123'}
+    await auth(input,null,user)
+    const r=await post('',{...input,action:'login'})
+    assert.equal(r.status,200)
+    return r.headers.get('set-cookie').split(';')[0]
+  }))
+  const send=async(user,action,version,fields={})=>{
+    const r=await post(cookies[users.indexOf(user)],{id:1,version,action,...fields})
+    await r.text()
+    return r.status
+  }
+  const entry=user=>({name:user,...Object.fromEntries(Array.from({length:5},(_,i)=>['player'+i,user+i]))})
+  assert.equal(await send('admin','edit',0,{...read(),name:'QA ajustada'}),200)
+  assert.equal(await send('uno','join',0,entry('uno')),400)
+  const joined=await Promise.all(users.slice(1).map(u=>send(u,'join',1,entry(u))))
+  assert.deepEqual(joined.sort(),[200,200,200,200,400])
+  const c=read()
+  const ready=(team)=>send(c.teams[team].owner,'ready',c.version,{team,teamName:c.teams[team].name,wasReady:false})
+  assert.deepEqual(await Promise.all([0,1,2,3].map(ready)),[200,200,200,200])
+  assert.equal(await ready(0),400)
+  assert.equal(await send('admin','start',read().version),200)
+  const draw=read()
+  const ban=game=>send(draw.teams[draw.games[game].pair[0]].owner,'ban',draw.version,{game,turn:0,map:draw.maps[0]})
+  assert.deepEqual(await Promise.all([ban(0),ban(1)]),[200,200])
+  assert.equal(await ban(0),400)
+  const game=draw.games.findIndex(g=>g.pair.includes(0))
+  assert.equal(await send(draw.teams[0].owner,'requestPause',draw.version,{game}),200)
+  assert.equal(await send(draw.teams[0].owner,'requestPause',draw.version,{game}),400)
+  assert.equal(read().games[game].pauseRequest,0)
+})

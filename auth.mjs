@@ -11,21 +11,32 @@ export function credentials(db){
   const create=db.prepare('INSERT INTO credentials VALUES(?,?,?,?)')
   const people=()=>JSON.parse(db.prepare('SELECT data FROM community WHERE id=1').get()?.data||'{"people":[]}').people
   const failures=new Map()
+  // Limitar el trabajo costoso a dos accesos y atender el resto por orden.
+  const waiting=[]
   let busy=0
   return async function authenticate(input,createPlayer,localAccount){
     const email=typeof input.email==='string'?input.email.trim().toLowerCase():''
     const password=input.password
     check(email.length<=120&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),'Ingresá un correo válido.')
     check(typeof password==='string'&&password.length>=12&&password.length<=128,'Usá una contraseña de 12 a 128 caracteres.')
+    if(busy<2)busy++
+    else{
+      check(waiting.length<48,'Hay otros accesos en curso. Reintentá en unos segundos.')
+      await new Promise(resolve=>waiting.push(resolve))
+    }
+    try{return await verify(input,createPlayer,localAccount,email,password)}
+    finally{
+      if(waiting.length)waiting.shift()()
+      else busy--
+    }
+  }
+  async function verify(input,createPlayer,localAccount,email,password){
     const now=Date.now()
     for(const [address,item] of failures)if(item.until<=now)failures.delete(address)
     const attempt=failures.get(email)||{count:0,until:now+300000}
     check(attempt.count<6,'Demasiados intentos. Esperá cinco minutos.')
-    check(busy<2,'Hay otros accesos en curso. Reintentá en unos segundos.')
     const old=lookup.get(email),salt=old?.salt||randomBytes(16)
-    busy++
-    let digest
-    try{digest=await derive(password,salt,64,options)}finally{busy--}
+    const digest=await derive(password,salt,64,options)
     if(input.action==='login'){
       if(!old||!timingSafeEqual(old.digest,digest)){
         attempt.count++;failures.set(email,attempt)

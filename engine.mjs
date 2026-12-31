@@ -167,7 +167,7 @@ export function apply(c,p,user) {
     }
     const captain=g.pair.includes(teams.indexOf(mine))
     if(action==='requestPause'){
-      check((captain||slot>=0)&&!g.paused&&!g.score&&!g.pauseRequest)
+      check((captain||slot>=0)&&!g.paused&&!g.score&&g.pauseRequest==null)
       g.pauseRequest=slot>=0?g.pair[Math.floor(slot/5)]:teams.indexOf(mine)
       c.log.unshift({time:Date.now(),label:'Partida '+(id+1)+' · Pausa solicitada'})
       return

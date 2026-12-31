@@ -1,4 +1,12 @@
-# Overtime Esports · versión local 0.13.1
+# Overtime Esports · versión local 0.13.2
+
+### Auditoría multiusuario del 31/12/2026
+
+Las inscripciones y los check-ins de equipos distintos pueden completarse al mismo tiempo. Cada veto comprueba el turno de su sala. Los cambios de reglamento o de configuración obligan a revisar la copa antes de inscribirse. Las solicitudes de pausa se conservan también para el primer equipo del listado.
+
+Los accesos se procesan de a dos, con hasta 48 solicitudes en espera. Reiniciar el proceso cierra las sesiones en memoria. Los perfiles y las cuentas permanecen en SQLite.
+
+Se probaron copas de 4 y 8 equipos en Edge con datos temporales, hasta 40 jugadores y una sesión de administración. Los resultados, la asignación de servidor y los movimientos de caja se cargaron manualmente. La prueba local no mide capacidad de producción. Para repetir las pruebas automáticas, ejecutá `node --test test.mjs`.
 
 ### Revisión del 31/12/2026
 

@@ -507,6 +507,8 @@ document.addEventListener('click',e=>{
     return popup(b.textContent,form(a,input('Mensaje','text','text','',400)+(a==='ticket'?optional('Enlace HTTPS a evidencia','evidence','',500):''),'Enviar'))
   }
   if(['pay','remove','start','ban'].includes(a)&&!confirm(b.textContent+' · '+(a==='ban'?id:a==='start'?c.name:c.teams[id].name+(a==='pay'?' · '+money(due(c,c.teams[id])):''))+' ¿Confirmás?'))return
+  if(a==='ready')return submit(a,{team:id,wasReady:c.teams[id].ready,teamName:c.teams[id].name})
+  if(a==='ban')return submit(a,{map:id,turn:c.games[index].bans.length})
   submit(a,{team:id,map:id,person:id,side:id,key:id,invitation:id})
 })
 document.addEventListener('submit',async e=>{
