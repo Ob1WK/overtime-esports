@@ -280,3 +280,14 @@ button.defend{background:#92caff}button.attack{background:#ffc16c}
 .mapTile svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
 .mapTile:has(svg){gap:48px}
 .statfields{grid-template-columns:repeat(auto-fit,minmax(85px,1fr))}
+
+.vetoGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,164px),1fr));gap:12px}
+.mapTile,.selectedMap,.fixture{position:relative;isolation:isolate;overflow:hidden}
+.mapShot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform .3s}
+.mapTile{min-height:196px;align-content:end;gap:12px}
+.mapTile:has(img):before,.selectedMap:before,.fixture:has(img):before{content:"";position:absolute;inset:0;z-index:-1;clip-path:none;background:linear-gradient(transparent 15%,#07090dcc 85%)}
+.mapTile:hover .mapShot{transform:scale(1.055)}
+.mapTile b,.selectedMap b{font-size:26px;line-height:1;text-transform:uppercase;color:white}
+.mapTile button{font-weight:700;border-color:#ffffff66}
+.selectedMap{display:grid;padding:22px;gap:8px;border-radius:8px;min-height:160px;align-content:end;background:#211710;border-bottom:2px solid #ff6717}
+.fixture:has(img):before{background:linear-gradient(100deg,#090a0df5,#090a0da6)}

@@ -136,7 +136,7 @@ function fixtures(){
   return state.cups.flatMap(o=>o.games.flatMap((g,i)=>ready(g)?[{o,g,i}]:[]))
 }
 function matches(list){
-  return '<div class="matchlist">'+list.map(({o,g,i})=>'<a class="fixture" href="#sala/'+o.id+'/'+i+'"><small>'+esc(o.name)+' · #'+(i+1)+'</small><div>'+g.pair.map((n,j)=>'<span>'+symbol(o.teams[n])+esc(o.teams[n].name)+'<b>'+(g.score?.[j]??'–')+'</b></span>').join('')+'</div><div class="matchfoot">'+flag(gameState(g))+'<small>'+esc(g.map||'BO1')+'</small><b>'+(g.score?'Ver resultado':g.chat||g.slot>=0?'Entrar a sala':'Ver sala')+' →</b>'+'</div></a>').join('')+'</div>'
+  return '<div class="matchlist">'+list.map(({o,g,i})=>'<a class="fixture" href="#sala/'+o.id+'/'+i+'">'+mapPhoto(g.map)+'<small>'+esc(o.name)+' · #'+(i+1)+'</small><div>'+g.pair.map((n,j)=>'<span>'+symbol(o.teams[n])+esc(o.teams[n].name)+'<b>'+(g.score?.[j]??'–')+'</b></span>').join('')+'</div><div class="matchfoot">'+flag(gameState(g))+'<small>'+esc(g.map||'BO1')+'</small><b>'+(g.score?'Ver resultado':g.chat||g.slot>=0?'Entrar a sala':'Ver sala')+' →</b>'+'</div></a>').join('')+'</div>'
 }
 function matchCenter(){
   const all=fixtures(),mode=location.hash.split('/')[2]||'live'
@@ -271,18 +271,10 @@ function chime(){
   gain.gain.setValueAtTime(.1,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.35)
   tone.connect(gain).connect(audioRoom.destination);tone.start();tone.stop(t+.36)
 }
-function mapArt(name){
-  const shapes={
-    Mirage:'M0 40H32V24H47V40H100V72H80V56A12 12 0 0 0 56 56V72H0Z M115 72V16L123 6L131 16V72Z',
-    Inferno:'M0 35L28 17L56 35V72H0Z M60 72V18L72 2L84 18V72Z M86 72V43L120 20L156 43V72Z',
-    'Dust II':'M0 72V45H18V32H44V45H54Q72 5 90 45H100V23H115V55H150V72Z',
-    Ancient:'M10 72V57H30V45H47V32H60V17H90V32H103V45H120V57H140V72Z M0 60L15 22L30 60Z',
-    Nuke:'M10 72Q24 40 17 14H46Q39 40 53 72Z M55 72Q69 40 62 14H91Q84 40 98 72Z M100 72V45H115V5H122V45H150V72Z',
-    Anubis:'M2 72L14 25H43L55 72Z M60 72L64 13L69 2L74 13L78 72Z M83 72L98 24H126L140 72Z',
-    Train:'M0 72V52H92V72Z M96 72V33H132L149 52V72Z M15 52V14H20V52Z M2 14V10H140V14Z'
-  }
-  if(!Object.hasOwn(shapes,name))return ''
-  return '<svg viewBox="0 0 150 72" preserveAspectRatio="none" aria-hidden="true"><circle cx="106" cy="26" r="16" fill="#ffedc5" opacity=".8"/><path fill="#fff" opacity=".16" d="M0 50L49 20L105 50L140 18L150 30V72H0Z"/><path fill="#151824" opacity=".8" d="'+shapes[name]+'"/><path fill="#101015" d="M0 57L47 66L150 56V72H0Z"/></svg>'
+function mapPhoto(name){
+ const key=String(name).toLowerCase().replace(/^de_/,'').replace(/\s/g,'').replace(/^dustii$/,'dust2')
+ if(!['mirage','inferno','ancient','nuke','anubis','dust2','train','cache','cobblestone'].includes(key))return ''
+ return '<img class="mapShot" alt="" loading="lazy" src="/maps/'+key+(key==='train'?'.jpg':'.webp')+'">'
 }
 function lineups(g){
   return '<div class="duo">'+g.pair.map(n=>'<div>'+c.teams[n].players.map((name,k)=>{
@@ -321,8 +313,8 @@ function room(){
   const chat=g.chat?panel('Chat privado de la sala','<div class="chat">'+g.chat.map(m=>'<b>'+esc(m.actor)+'</b> <time>'+time(m.time)+'</time><p>'+esc(m.text)+'</p>').join('')+'</div>'+
     form('chat','<input id="chat" name="text" placeholder="Mensaje a la sala" required maxlength="300">','Enviar','class="row"')+'<br>'+btn('Abrir ticket','ticket')):panel(g.slot>=0?'Chat de capitanes':'Sala pública','Solo los capitanes de este cruce y la organización pueden acceder al chat.')
   return heading()+'<div class="spread matchheading"><h2>Partida '+(index+1)+'</h2>'+flag(gameState(g))+'</div>'+
-    '<div class="panel versus">'+matchTeam(g.pair[0])+'<h2><strong>'+(g.score?.join(' : ')||'VS')+'</strong></h2>'+matchTeam(g.pair[1])+'</div>'+lineups(g)+gameGuide(g,turn,can)+roomTools(g)+rosters(g)+'<div class="columns"><div>'+
-    (admin&&!g.score?'<div class="controls">'+btn(g.paused?'Reanudar partida':'Pausar partida','pause')+'</div>':'')+(g.presence?.includes(false)?'':panel(g.paused?'En pausa':g.map?'Mapa · '+g.map:'Veto de mapas · '+g.bans.length+'/6',(!g.paused&&!g.map?'<div class="spread turn"><b>Turno de '+team(turn)+'</b>'+(g.deadline?countdown(g.deadline):'')+'</div>'+(admin?'<p>Estás moderando el veto</p>':'')+'<div class="vetoGrid">'+maps.map(m=>'<div class="mapTile zone'+c.maps.indexOf(m)+'">'+mapArt(m)+'<b>'+esc(m)+'</b>'+(can?btn('Vetar '+m,'ban',m):'<small>Disponible</small>')+'</div>').join('')+'</div>':'')+bans))+
+    (g.map?'<div class="selectedMap">'+mapPhoto(g.map)+'<small>MAPA CONFIRMADO</small><b>'+esc(g.map)+'</b></div>':'')+'<div class="panel versus">'+matchTeam(g.pair[0])+'<h2><strong>'+(g.score?.join(' : ')||'VS')+'</strong></h2>'+matchTeam(g.pair[1])+'</div>'+lineups(g)+gameGuide(g,turn,can)+roomTools(g)+rosters(g)+'<div class="columns"><div>'+
+    (admin&&!g.score?'<div class="controls">'+btn(g.paused?'Reanudar partida':'Pausar partida','pause')+'</div>':'')+(g.presence?.includes(false)?'':panel(g.paused?'En pausa':g.map?'Mapa · '+g.map:'Veto de mapas · '+g.bans.length+'/6',(!g.paused&&!g.map?'<div class="spread turn"><b>Turno de '+team(turn)+'</b>'+(g.deadline?countdown(g.deadline):'')+'</div>'+(admin?'<p>Estás moderando el veto</p>':'')+'<div class="vetoGrid">'+maps.map(m=>'<div class="mapTile zone'+c.maps.indexOf(m)+'">'+mapPhoto(m)+'<b>'+esc(m)+'</b>'+(can?btn('×  Vetar','ban',m):'<small>Disponible</small>')+'</div>').join('')+'</div>':'')+bans))+
     sidePanel(g)+scorePanel(g)+
     (g.score?panel('Ganador',team(g.winner)+'<p>Confirmado por · '+esc(g.source||'Organización')+'</p>'):'')+'</div>'+chat+'</div>'+scoreboard(g)+tickets()+'<br>'+link('Volver al cuadro','cuadro/'+c.id)
 }
@@ -514,7 +506,7 @@ document.addEventListener('click',e=>{
     payload={ticket:id}
     return popup(b.textContent,form(a,input('Mensaje','text','text','',400)+(a==='ticket'?optional('Enlace HTTPS a evidencia','evidence','',500):''),'Enviar'))
   }
-  if(['pay','remove','start','ban'].includes(a)&&!confirm(b.textContent+' · '+(a==='ban'?'Vetar mapa':a==='start'?c.name:c.teams[id].name+(a==='pay'?' · '+money(due(c,c.teams[id])):''))+' ¿Confirmás?'))return
+  if(['pay','remove','start','ban'].includes(a)&&!confirm(b.textContent+' · '+(a==='ban'?id:a==='start'?c.name:c.teams[id].name+(a==='pay'?' · '+money(due(c,c.teams[id])):''))+' ¿Confirmás?'))return
   submit(a,{team:id,map:id,person:id,side:id,key:id,invitation:id})
 })
 document.addEventListener('submit',async e=>{

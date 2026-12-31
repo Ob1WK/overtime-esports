@@ -30,7 +30,13 @@ function publicRecords({cups,clubs,people},route){
   const games=cups.flatMap(o=>o.games.flatMap((g,i)=>g.pair.every(n=>n!=null)?[{o,g,i}]:[])).sort((x,y)=>(y.g.closed||0)-(x.g.closed||0))
   const board=(o,g)=>'<div class="duel">'+teamLink(o,g.pair[0])+'<strong>'+(g.score?.join(' : ')||'VS')+'</strong>'+teamLink(o,g.pair[1])+'</div>'
   const phase=g=>g.score?'Finalizada':g.paused?'Pausada':g.disputed?'En revisión':g.live?'En vivo':g.map?'En sala':'Preparación'
-  const card=({o,g,i})=>'<article class="meeting"><small>'+esc(o.name)+' · '+phase(g)+' · '+esc(g.map||'BO1')+'</small>'+badge(o)+board(o,g)+link('/partidas#partida/'+o.id+'/'+i,'Ver partida →')+'</article>'
+function mapPhoto(name){
+ const key=String(name).toLowerCase().replace(/^de_/,'').replace(/\s/g,'').replace(/^dustii$/,'dust2')
+ if(!['mirage','inferno','ancient','nuke','anubis','dust2','train','cache','cobblestone'].includes(key))return ''
+ return '<img class="mapShot" alt="" loading="lazy" src="/maps/'+key+(key==='train'?'.jpg':'.webp')+'">'
+}
+  const cover=(o,g,i)=>'<a class="mapCover" href="/partidas#partida/'+o.id+'/'+i+'">'+mapPhoto(g.map)+'<span class="stage">'+(i===o.games.length-1?'Final':i>=o.games.length-3?'Semifinal':'Partida '+(i+1))+' · BO1</span><span class="matchState">'+phase(g)+'</span><b>'+esc(g.map||'Mapa por definir')+'</b></a>'
+  const card=({o,g,i})=>'<article class="meeting matchCard">'+cover(o,g,i)+board(o,g)+'<div class="matchMeta">'+link('/torneos#copa/'+o.id,o.name)+link('/partidas#partida/'+o.id+'/'+i,'Ver partida →')+'</div>'+badge(o)+'</article>'
   const rank=(items)=>{
     const list=new Map()
     for(const {o,g} of items)if(g.score&&g.stats)g.pair.forEach((n,j)=>o.teams[n].players.forEach((name,k)=>{
@@ -46,8 +52,8 @@ function publicRecords({cups,clubs,people},route){
   if(kind==='partida'&&cup?.games[a]?.pair?.every(n=>n!=null)){
     const g=cup.games[a],keys=g.pair.map(n=>team(cup,n)),top=rank([{o:cup,g}])[0]
     const past=games.filter(x=>x.g!==g&&x.g.score&&(!g.closed||x.g.closed<g.closed)&&!!practice(x.o)===!!practice(cup)&&x.g.pair.every(n=>keys.includes(team(x.o,n))))
-    return layout(header(phase(g)+' · '+(g.map||'Mapa a definir'),cup.name,'/partidas','Partidas')+badge(cup)+board(cup,g)+
-      link('/torneos#copa/'+cup.id,'Ver torneo →')+'<h2>Veto de mapas</h2><div class="banline">'+g.bans.map((m,j)=>'<span>'+teamLink(cup,g.pair[j%2])+' × '+esc(m)+'</span>').join('')+'</div>'+
+    return layout(header(phase(g)+' · '+(g.map||'Mapa a definir'),cup.name,'/partidas','Partidas')+badge(cup)+cover(cup,g,+a)+board(cup,g)+
+      link('/torneos#copa/'+cup.id,'Ver torneo →')+'<h2>Veto de mapas</h2><div class="banline">'+g.bans.map((m,j)=>'<span>'+mapPhoto(m)+'<b>× '+esc(m)+'</b>'+teamLink(cup,g.pair[j%2])+'</span>').join('')+'</div>'+
       (g.side?'<p>'+teamLink(cup,g.pair[0])+' empieza en '+esc(g.side)+'</p>':'')+(top?'<h2>Mejor actuación</h2>'+star(top):'')+scores(cup,g)+'<h2>Enfrentamientos anteriores</h2>'+(past.map(card).join('')||'<p>Sin cruces anteriores registrados.</p>'))
   }
   const fallback=page==='partidas'?'':!games.some(x=>!practice(x.o)&&x.g.stats)&&games.some(x=>practice(x.o))?'practica':'oficial'

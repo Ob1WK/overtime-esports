@@ -71,7 +71,8 @@ export function app(path){
   files['/web/profiles.js']='web/profiles.js'
   const pages={'/partidas':'Partidas','/estadisticas':'Estadísticas','/hall-of-fame':'Hall of Fame'}
   for(const path of Object.keys(pages))files[path]=files[path+'/']='web/jugadores.html'
-  const mime={ttf:'font/ttf',html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml'}
+  for(const file of ["mirage.webp","inferno.webp","ancient.webp","nuke.webp","anubis.webp","dust2.webp","train.jpg","cache.webp","cobblestone.webp"])files['/maps/'+file]='maps/'+file
+  const mime={jpg:'image/jpeg',webp:'image/webp',ttf:'font/ttf',html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml'}
   const server=http.createServer(async(req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
