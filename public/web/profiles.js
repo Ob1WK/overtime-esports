@@ -144,7 +144,7 @@ function extraContent(data){
     cup.games.forEach((g,i)=>{
       if(!g.score)return
       const [a,b]=g.pair.map(n=>cup.teams[n])
-      results.push({time:g.closed,html:'<a href="/torneos#partida/'+cup.id+'/'+i+'"><span>'+logo(a)+'</span><b>'+g.score.join(' : ')+'</b><span>'+logo(b)+'</span><small>'+esc(g.map)+(cup.practice?' · Práctica':'')+'</small></a>'})
+      results.push({time:g.closed,html:'<a href="/torneos#partida/'+cup.id+'/'+i+'">'+mapPhoto(g.map)+'<span>'+logo(a)+'</span><b>'+g.score.join(' : ')+'</b><span>'+logo(b)+'</span><small>'+esc(g.map)+(cup.practice?' · Práctica':'')+'</small></a>'})
     })
   }
   const matches=results.sort((a,b)=>b.time-a.time).slice(0,5).map(r=>r.html).join('')||'<p>Los resultados aparecerán al terminar las primeras partidas.</p>'

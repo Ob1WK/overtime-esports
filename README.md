@@ -1,4 +1,10 @@
-# Overtime Esports · versión local 0.13.2
+# Overtime Esports · versión local 0.13.3
+
+### Página de inicio
+
+La portada reúne los próximos torneos, los resultados con fotos de mapas y las clasificaciones. Las tarjetas distinguen inscripción abierta, cupo completo y torneo en juego. El precio corresponde a la inscripción por equipo. Los datos salen de la API local.
+
+La portada conserva las claves del editor. Los textos predeterminados se adaptan al cargar la página. Los cambios personalizados tienen prioridad. Para revisar el diseño, probá el inicio con una copa abierta, una completa y sin inscripciones disponibles.
 
 ### Auditoría multiusuario del 31/12/2026
 

@@ -1,3 +1,8 @@
+function mapPhoto(name){
+ const key=String(name).toLowerCase().replace(/^de_/,'').replace(/\s/g,'').replace(/^dustii$/,'dust2')
+ if(!['mirage','inferno','ancient','nuke','anubis','dust2','train','cache','cobblestone'].includes(key))return ''
+ return '<img class="mapShot" alt="" loading="lazy" src="/maps/'+key+(key==='train'?'.jpg':'.webp')+'">'
+}
 // Public competition records. Never render contact information or private match messages.
 function publicRecords({cups,clubs,people},route){
   const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -30,11 +35,7 @@ function publicRecords({cups,clubs,people},route){
   const games=cups.flatMap(o=>o.games.flatMap((g,i)=>g.pair.every(n=>n!=null)?[{o,g,i}]:[])).sort((x,y)=>(y.g.closed||0)-(x.g.closed||0))
   const board=(o,g)=>'<div class="duel">'+teamLink(o,g.pair[0])+'<strong>'+(g.score?.join(' : ')||'VS')+'</strong>'+teamLink(o,g.pair[1])+'</div>'
   const phase=g=>g.score?'Finalizada':g.paused?'Pausada':g.disputed?'En revisión':g.live?'En vivo':g.map?'En sala':'Preparación'
-function mapPhoto(name){
- const key=String(name).toLowerCase().replace(/^de_/,'').replace(/\s/g,'').replace(/^dustii$/,'dust2')
- if(!['mirage','inferno','ancient','nuke','anubis','dust2','train','cache','cobblestone'].includes(key))return ''
- return '<img class="mapShot" alt="" loading="lazy" src="/maps/'+key+(key==='train'?'.jpg':'.webp')+'">'
-}
+
   const cover=(o,g,i)=>'<a class="mapCover" href="/partidas#partida/'+o.id+'/'+i+'">'+mapPhoto(g.map)+'<span class="stage">'+(i===o.games.length-1?'Final':i>=o.games.length-3?'Semifinal':'Partida '+(i+1))+' · BO1</span><span class="matchState">'+phase(g)+'</span><b>'+esc(g.map||'Mapa por definir')+'</b></a>'
   const card=({o,g,i})=>'<article class="meeting matchCard">'+cover(o,g,i)+board(o,g)+'<div class="matchMeta">'+link('/torneos#copa/'+o.id,o.name)+link('/partidas#partida/'+o.id+'/'+i,'Ver partida →')+'</div>'+badge(o)+'</article>'
   const rank=(items)=>{

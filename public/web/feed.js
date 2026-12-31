@@ -115,6 +115,51 @@ function card(cup,champion,clubs){
   }
   return item
 }
+const homeHero=document.querySelector('.hero-section')
+if(homeHero){
+  document.body.classList.add('ot-home')
+  // Conservar los textos personalizados y las claves del editor.
+  const defaults=new Map([
+    ['Built for competition.','Counter-Strike 2  /  5 vs. 5  /  Argentina'],
+    ['Organizamos torneos de esports con produccion competitiva, identidad de marca y una experiencia clara para equipos, jugadores y comunidades.','Armá tu equipo, competí en torneos de CS2 y seguí cada cruce hasta la final.'],
+    ['Ver torneos activos','Ver torneos'],['Ultimos campeones','Últimos campeones'],
+    ['Proximos torneos','Próximos torneos'],['No hay torneos activos actualmente','Todavía no hay inscripciones abiertas'],
+    ['Muy pronto vamos a anunciar nuevas competencias.','Las próximas fechas se publican acá.'],
+    ['Quienes somos','Quiénes somos'],['Competencia con identidad Overtime.','Overtime Esports'],
+    ['Creamos torneos donde la organizacion, los fixtures, la comunicacion y la puesta visual trabajan para que competir se sienta serio desde el primer contacto.','Organizamos torneos de Counter-Strike 2 en Argentina. Acompañamos a los equipos desde la inscripción hasta la final.'],
+    ['Operacion preparada','Organización'],['Marca consistente','Cobertura'],
+    ['Piezas alineadas al universo Overtime.','Resultados, estadísticas y transmisiones de finales.'],
+    ['Ultimas publicaciones','Últimas publicaciones'],['Listos para abrir la proxima llave.','Hablá con Overtime']
+  ])
+  const walker=document.createTreeWalker(document.querySelector('main'),NodeFilter.SHOW_TEXT)
+  while(walker.nextNode()){
+    const node=walker.currentNode, key=node.data.trim()
+    if(defaults.has(key)&&!node.parentElement.closest('.ot-partner,.ot-story'))node.data=node.data.replace(key,defaults.get(key))
+  }
+  const primary=homeHero.querySelector('.primary-button')
+  if(primary&&primary.hash==='#torneos-activos'&&document.querySelector('.tournament-strip')?.hidden)primary.href='/torneos'
+  const addLink=(parent,url,text)=>{
+    if(!parent)return
+    const a=document.createElement('a')
+    a.href=url;a.textContent=text;a.className='home-link'
+    parent.append(a)
+  }
+  addLink(document.querySelector('.ally-strip'),'/sponsorea','Sumá tu marca ↗')
+  const grid=document.querySelector('.with-chart')
+  if(grid&&!grid.closest('[hidden]')&&!document.querySelector('.ot-extra')?.hidden){
+    const recent=document.querySelector('.ot-columns .recent'),teams=document.querySelector('.ot-columns .teams')
+    if(recent)grid.firstElementChild.append(recent)
+    if(teams)grid.querySelector('#weekly').after(teams)
+    const aside=document.createElement('div')
+    aside.className='home-ranks'
+    grid.append(aside)
+    aside.append(grid.querySelector('#weekly'))
+    if(teams)aside.append(teams)
+    addLink(recent?.querySelector('h2'),'/partidas','Ver partidas →')
+    addLink(teams?.querySelector('h2'),'/equipos','Ver todos →')
+  }
+}
+
 const feeds=[...document.querySelectorAll('[data-feed]')].map(el=>({
   el,empty:el.cloneNode(true),previous:null
 }))
@@ -169,6 +214,13 @@ async function update(){
       const list={active,past,winners}[key]
       const shown=document.querySelector('.hero-section')?list.slice(0,4):list
       const nodes=shown.map(c=>card(c,key==='winners',clubs))
+      if(homeHero&&key==='active')nodes.forEach((node,i)=>{
+        const cup=shown[i]
+        const label=cup.games.length?'En juego':cup.teams.length>=cup.size?'Cupo completo':'Inscripción abierta'
+        node.querySelector('small').textContent=label+(cup.practice?' · Práctica':' · CS2')
+        const fee=cup.fee?'$'+cup.fee.toLocaleString('es-AR')+' por equipo':'Gratis'
+        node.querySelector('p').append(' · '+fee)
+      })
       const signature=nodes.map(n=>n.outerHTML).join('')
       if(signature===feed.previous)continue
       el.className=nodes.length?'competition-list':empty.className
