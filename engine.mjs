@@ -153,7 +153,26 @@ export function apply(c,p,user) {
     label='Ticket resuelto · #'+(+p.ticket+1)
   } else {
     const id=number(p.game),g=c.games[id]
-    check(g&&g.pair.every(x=>x!==null)&&(admin||g.pair.includes(teams.indexOf(mine))))
+    check(g&&g.pair.every(x=>x!==null))
+    const slot=g.pair.flatMap(i=>teams[i].ids||Array(5).fill(null)).indexOf(user)
+    if(action==='present'){
+      check(g.presence&&!g.paused&&!g.score&&!g.map&&!g.bans.length)
+      check(slot>=0||admin&&c.practice)
+      if(!admin&&g.presence[slot])return
+      if(admin)g.presence.fill(true)
+      else g.presence[slot]=true
+      if(!g.presence.includes(false)&&!g.deadline)arm(c,g)
+      c.log.unshift({time:Date.now(),label:'Partida '+(id+1)+' · Presentes '+g.presence.filter(Boolean).length+'/10'})
+      return
+    }
+    const captain=g.pair.includes(teams.indexOf(mine))
+    if(action==='requestPause'){
+      check((captain||slot>=0)&&!g.paused&&!g.score&&!g.pauseRequest)
+      g.pauseRequest=slot>=0?g.pair[Math.floor(slot/5)]:teams.indexOf(mine)
+      c.log.unshift({time:Date.now(),label:'Partida '+(id+1)+' · Pausa solicitada'})
+      return
+    }
+    check(admin||captain)
     const actor=admin?'Organización':mine.name
     if(action==='chat'){
       g.chat.push({actor,text:field(p.text,300),time:Date.now()})
@@ -177,7 +196,24 @@ export function apply(c,p,user) {
       label='Ticket abierto'
     } else {
       check(!g.score)
-      if(action==='pause'){
+      if(action==='address'){
+        check(admin)
+        const address=field(p.address,120)
+        const [host,port]=address.split(':')
+        check(/^[a-z0-9.-]+:[0-9]{1,5}$/i.test(address)&&host.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(x))&&+port>0&&+port<=65535,'Ingresá host:puerto, por ejemplo cs.ejemplo.com:27015')
+        g.address=address
+        label='Servidor asignado'
+      } else if(action==='clearAddress'){
+        check(admin)
+        delete g.address
+        label='Servidor retirado'
+      } else if(action==='simulateReady'){
+        check(admin&&c.practice&&!g.presence&&!g.paused&&!g.bans.length&&!g.map)
+        g.presence=Array(10).fill(false)
+        delete g.deadline
+        label='Prueba de asistencia'
+      } else if(action==='pause'){
+        delete g.pauseRequest
         check(admin)
         g.paused=!g.paused
         if(g.paused){g.remaining=Math.max(0,g.deadline-Date.now())||0;delete g.deadline}
@@ -191,6 +227,7 @@ export function apply(c,p,user) {
         g.side=p.side;delete g.deadline
         label=teams[g.pair[0]].name+' comienza '+p.side
       } else if(action==='ban'){
+        check(!g.presence?.includes(false),'Faltan titulares')
         check(!g.deadline||Date.now()<g.deadline,'Turno vencido')
         check(!g.paused,'Partida pausada')
         const t=teams[g.pair[g.bans.length%2]]
@@ -225,6 +262,7 @@ export function apply(c,p,user) {
         g.source=admin?'Organización':'Ambos capitanes'
         g.closed=Date.now()
         g.score=[a,b]
+        delete g.address;delete g.pauseRequest
         g.winner=g.pair[a>b?0:1]
         const next=c.games[c.size/2+Math.floor(id/2)]
         if(next){next.pair[id%2]=g.winner;arm(c,next)}
@@ -266,6 +304,8 @@ export function scheduled(c,now=Date.now()){
 
 function arm(c,g,now=Date.now()){
   delete g.deadline
+  if(!g.presence&&!g.map&&!g.bans.length&&g.pair.every(i=>c.teams[i]?.ids?.length===5))g.presence=Array(10).fill(false)
+  if(g.presence?.includes(false))return
   if(c.seconds&&!g.pair.includes(null)&&!g.paused&&!g.score&&(!g.map||c.side&&!g.side))g.deadline=now+c.seconds*1000
 }
 export function advance(c,now=Date.now()){

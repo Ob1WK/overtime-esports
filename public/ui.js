@@ -108,7 +108,7 @@ function flag(text){
   return '<span class="flag '+mode+'"><i></i>'+esc(text)+'</span>'
 }
 function gameState(g){
-  return g.score?'Finalizada':g.paused?'Pausada':g.disputed?'En revisión':!g.map?'Veto':g.deadline&&!g.side?'Eligiendo lado':'En sala'
+  return g.score?'Finalizada':g.paused?'Pausada':g.disputed?'En revisión':g.presence?.includes(false)?'Presentes '+g.presence.filter(Boolean).length+'/10':!g.map?'Veto':g.deadline&&!g.side?'Eligiendo lado':'En sala'
 }
 function symbol(t){
   if(!t)return '<span class="monogram empty">?</span>'
@@ -127,7 +127,7 @@ function fixtures(){
   return state.cups.flatMap(o=>o.games.flatMap((g,i)=>ready(g)?[{o,g,i}]:[]))
 }
 function matches(list){
-  return '<div class="matchlist">'+list.map(({o,g,i})=>'<a class="fixture" href="#sala/'+o.id+'/'+i+'"><small>'+esc(o.name)+' · #'+(i+1)+'</small><div>'+g.pair.map((n,j)=>'<span>'+symbol(o.teams[n])+esc(o.teams[n].name)+'<b>'+(g.score?.[j]??'–')+'</b></span>').join('')+'</div><div class="matchfoot">'+flag(gameState(g))+'<small>'+esc(g.map||'BO1')+'</small><b>'+(g.score?'Ver resultado':g.chat?'Entrar a sala':'Ver sala')+' →</b>'+'</div></a>').join('')+'</div>'
+  return '<div class="matchlist">'+list.map(({o,g,i})=>'<a class="fixture" href="#sala/'+o.id+'/'+i+'"><small>'+esc(o.name)+' · #'+(i+1)+'</small><div>'+g.pair.map((n,j)=>'<span>'+symbol(o.teams[n])+esc(o.teams[n].name)+'<b>'+(g.score?.[j]??'–')+'</b></span>').join('')+'</div><div class="matchfoot">'+flag(gameState(g))+'<small>'+esc(g.map||'BO1')+'</small><b>'+(g.score?'Ver resultado':g.chat||g.slot>=0?'Entrar a sala':'Ver sala')+' →</b>'+'</div></a>').join('')+'</div>'
 }
 function matchCenter(){
   const all=fixtures(),mode=location.hash.split('/')[2]||'live'
@@ -136,7 +136,7 @@ function matchCenter(){
     const list=own.filter(({g})=>mode==='end'?g.score:!g.score)
     return section('Mis partidas')+'<div class="actions tabs">'+link('Por jugar','partidas/'+c.id+'/live')+link('Finalizadas','partidas/'+c.id+'/end')+'</div>'+(list.length?matches(list):panel('Sin partidas en esta sección',link('Ver torneos','torneos/'+c.id)))
   }
-  const mine=all.filter(({g,o})=>!g.score&&g.pair.some(n=>o.teams[n].mine))
+  const mine=all.filter(({g,o})=>!g.score&&(g.slot>=0||g.pair.some(n=>o.teams[n].mine)))
   const list=all.filter(({g,o})=>mode==='end'?g.score:mode==='mine'?g.pair.some(n=>o.teams[n].mine):!g.score&&!g.pair.some(n=>o.teams[n].mine))
   return '<div class="cap">Centro de competición</div><h1>Partidas</h1>'+(mine.length&&mode==='live'?panel('Tu próxima partida',matches(mine)):'')+'<div class="actions tabs">'+[['live','Salas abiertas'],['end','Finalizadas'],...(user&&!admin?[['mine','Mis partidas']]:[])].map(([k,t])=>link(t,'partidas/'+c.id+'/'+k,'btn '+(mode===k?'primary':''))).join('')+'</div>'+
     (list.length?matches(list):mine.length&&mode==='live'?'':panel('Sin partidas en esta sección',link('Explorar torneos','torneos/'+c.id)))
@@ -226,8 +226,9 @@ function rosterCard(){
     section('Partidas')+matches(games.reverse().map(g=>({o:c,g,i:c.games.indexOf(g)})))
 }
 function gameGuide(g,turn,can){
-  const steps=['Veto de mapas',...(c.side?['Elegir lado']:[]),'Jugar y reportar','Resultado']
-  const step=g.score?steps.length-1:!g.map?0:c.side&&!g.side?1:steps.length-2
+  const waiting=g.presence?.includes(false)
+  const steps=[...(g.presence?['Asistencia']:[]),'Veto de mapas',...(c.side?['Elegir lado']:[]),'Jugar y reportar','Resultado']
+  const step=g.score?steps.length-1:waiting?0:!g.map?Number(!!g.presence):c.side&&!g.side?steps.length-3:steps.length-2
   let title,info
   if(g.score){
     title='Ganó '+team(g.winner)
@@ -235,6 +236,9 @@ function gameGuide(g,turn,can){
   }else if(g.paused){
     title='Partida pausada'
     info=admin?'Reanudá la partida para continuar.':'Esperá a que la organización reanude la partida.'
+  }else if(waiting){
+    title=g.slot>=0&&!g.presence[g.slot]?'Confirmá que estás listo':'Esperando a los titulares'
+    info='El veto comienza cuando los diez jugadores confirman su asistencia.'
   }else if(!g.map){
     title=can?(admin?'Veto de '+team(turn):'Tu turno de vetar'):'Turno de '+team(turn)
     info=(can?'Elegí el mapa que querés eliminar. ':'Esperá a que el capitán descarte un mapa. ')+'Se juega el último que quede.'
@@ -246,11 +250,31 @@ function gameGuide(g,turn,can){
     info=g.disputed?'Los resultados difieren. La organización define el marcador.':'Falta la confirmación del rival.'
   }else{
     title='Mapa confirmado · '+esc(g.map)
-    info=g.chat?'Coordiná el acceso al servidor por el chat. Cuando termine la partida, cargá el marcador abajo.':'Esperando el resultado de los capitanes.'
+    info=g.address?'Abrí Steam y conectate a la partida. Si te desconectás, volvé a usar el mismo botón.':g.chat||g.slot>=0?'Falta que la organización asigne el servidor.':'Esperando el resultado de los capitanes.'
   }
   return '<div class="gameguide"><ol>'+steps.map((s,k)=>'<li class="'+(k===step?'current':k<step?'done':'')+'">'+(k<step?'✓':k+1)+' · '+s+'</li>').join('')+'</ol><h2>'+title+'</h2><p>'+info+'</p></div>'
 }
 
+function roomTools(g){
+  if(g.score)return ''
+  const waiting=g.presence?.includes(false)
+  let out=''
+  if(waiting){
+    const lists=g.pair.map((n,j)=>'<section><b>'+team(n)+'</b>'+c.teams[n].players.map((x,i)=>{
+      const k=j*5+i
+      return row(esc(x)+(k===g.slot?' · Vos':''),g.presence[k]?'<strong class="online">✓ Listo</strong>':'Pendiente')
+    }).join('')+'</section>').join('')
+    out+=panel('Asistencia · '+g.presence.filter(Boolean).length+'/10','<div class="readygrid">'+lists+'</div>'+
+      (g.paused?'':admin&&c.practice?btn('Simular 10 presentes','present','','primary'):g.slot>=0&&!g.presence[g.slot]?btn('Estoy listo','present','','primary'):''))
+  }
+  if(g.pauseRequest!=null)out+=panel('Pausa solicitada',team(g.pauseRequest)+' · Esperando a la organización')
+  if(!admin&&!g.paused&&g.pauseRequest==null&&(g.slot>=0||g.chat))out+=btn('Solicitar pausa de sala','requestPause')
+  if(admin&&c.practice&&!g.paused&&!g.presence&&!g.bans.length&&!g.map)out+=btn('Probar asistencia 5 vs. 5','simulateReady')
+  if(g.address&&g.map&&(!c.side||g.side)&&!g.paused)out+=panel('Servidor · '+g.map,
+    '<div class="actions"><a class="steamjoin" href="steam://connect/'+esc(g.address)+'">Conectar a CS2 ↗</a>'+btn('Copiar comando','copyConnect',g.address)+'</div><p>Consola de CS2 · <code>connect '+esc(g.address)+'</code></p>')
+  if(admin)out+=btn(g.address?'Cambiar servidor':'Asignar servidor','setServer',g.address||'')+(g.address?btn('Retirar servidor','clearAddress'):'')
+  return out
+}
 function room(){
   const g=c.games[index]
   if(!g||!ready(g))return bracket()
@@ -258,10 +282,10 @@ function room(){
   const maps=c.maps.filter(m=>!g.bans.includes(m))
   const bans=g.bans.map((m,k)=>row(team(g.pair[k%2]),'× '+esc(m))).join('')
   const chat=g.chat?panel('Chat privado de la sala','<div class="chat">'+g.chat.map(m=>'<b>'+esc(m.actor)+'</b> <time>'+time(m.time)+'</time><p>'+esc(m.text)+'</p>').join('')+'</div>'+
-    form('chat','<input id="chat" name="text" placeholder="Mensaje a la sala" required maxlength="300">','Enviar','class="row"')+'<br>'+btn('Abrir ticket','ticket')):panel('Sala pública','Solo los capitanes de este cruce y la organización pueden acceder al chat.')
+    form('chat','<input id="chat" name="text" placeholder="Mensaje a la sala" required maxlength="300">','Enviar','class="row"')+'<br>'+btn('Abrir ticket','ticket')):panel(g.slot>=0?'Chat de capitanes':'Sala pública','Solo los capitanes de este cruce y la organización pueden acceder al chat.')
   return heading()+'<div class="spread matchheading"><h2>Partida '+(index+1)+'</h2>'+flag(gameState(g))+'</div>'+
-    '<div class="panel versus">'+matchTeam(g.pair[0])+'<h2><strong>'+(g.score?.join(' : ')||'VS')+'</strong></h2>'+matchTeam(g.pair[1])+'</div>'+gameGuide(g,turn,can)+rosters(g)+'<div class="columns"><div>'+
-    (admin&&!g.score?'<div class="controls">'+btn(g.paused?'Reanudar partida':'Pausar partida','pause')+'</div>':'')+panel(g.paused?'En pausa':g.map?'Mapa · '+g.map:'Veto de mapas · '+g.bans.length+'/6',(!g.paused&&!g.map?'<div class="spread turn"><b>Turno de '+team(turn)+'</b>'+(g.deadline?countdown(g.deadline):'')+'</div>'+(admin?'<p>Estás moderando el veto</p>':'')+'<div class="actions maps">'+maps.map(m=>can?btn('×  Vetar '+m,'ban',m):tag(m)).join('')+'</div>':'')+bans)+
+    '<div class="panel versus">'+matchTeam(g.pair[0])+'<h2><strong>'+(g.score?.join(' : ')||'VS')+'</strong></h2>'+matchTeam(g.pair[1])+'</div>'+gameGuide(g,turn,can)+roomTools(g)+rosters(g)+'<div class="columns"><div>'+
+    (admin&&!g.score?'<div class="controls">'+btn(g.paused?'Reanudar partida':'Pausar partida','pause')+'</div>':'')+(g.presence?.includes(false)?'':panel(g.paused?'En pausa':g.map?'Mapa · '+g.map:'Veto de mapas · '+g.bans.length+'/6',(!g.paused&&!g.map?'<div class="spread turn"><b>Turno de '+team(turn)+'</b>'+(g.deadline?countdown(g.deadline):'')+'</div>'+(admin?'<p>Estás moderando el veto</p>':'')+'<div class="vetoGrid">'+maps.map(m=>'<div class="mapTile zone'+c.maps.indexOf(m)+'"><b>'+esc(m)+'</b>'+(can?btn('Vetar '+m,'ban',m):'<small>Disponible</small>')+'</div>').join('')+'</div>':'')+bans))+
     sidePanel(g)+scorePanel(g)+
     (g.score?panel('Ganador',team(g.winner)+'<p>Confirmado por · '+esc(g.source||'Organización')+'</p>'):'')+'</div>'+chat+'</div>'+scoreboard(g)+tickets()+'<br>'+link('Volver al cuadro','cuadro/'+c.id)
 }
@@ -372,6 +396,8 @@ document.addEventListener('click',e=>{
   const {do:a,id}=b.dataset
   payload={}
   if(['voidExpense','leaveQueue','schedule'].includes(a)&&!confirm(b.textContent+' · '+c.name+' ¿Confirmás?'))return
+  if(a==='copyConnect')return navigator.clipboard?.writeText('connect '+id).then(()=>toast('Comando copiado')).catch(()=>toast('Copiá el comando de la sala'))
+  if(a==='setServer')return popup('Servidor de la partida',form('address',input('Dirección y puerto','address','text',id,120)+'<small>Ejemplo · cs.ejemplo.com:27015. Solo para titulares y organización. El servidor debe estar encendido. Las pausas afectan únicamente a la sala web.</small>','Guardar servidor'))
   if(a==='monthly')return monthlyCSV(id)
   if(a==='series')return popup('Repetir torneo',form(a,input('Nombre de las nuevas copas','name','text',c.name,48)+input('Primera fecha · hora argentina','date','datetime-local')+input('Cantidad de fechas (1 a 12)','count','number',4)+choice('Intervalo en días','days',[7,14,28],7)+'<label class="checkline"><input type="checkbox" name="auto"> Programar los sorteos</label><small>Se publican copas independientes con el formato, reglas, precio y premio originales. No se copian pagos, equipos ni cupones. Las nuevas fechas cuentan para las métricas.</small>','Publicar fechas'))
   if(a==='coupon')return popup('Nuevo cupón',form(a,input('Código (3 a 20 letras o números)','code','text','',20)+input('Porcentaje de descuento','percent','number',10)+input('Cantidad de equipos','limit','number',1),'Crear cupón'))
@@ -496,9 +522,9 @@ function feed(){
       if(admin&&o.teams.length===o.size&&o.teams.every(t=>t.ready))add(o.auto?'Sorteo programado':'Todo listo para sortear',o.auto?date(o):o.size+' equipos presentes')
     }
     o.games.forEach((g,i)=>{
-      if(!ready(g)||g.score||(!admin&&!g.pair.includes(mine)))return
+      if(!ready(g)||g.score||(!admin&&!(g.slot>=0)&&!g.pair.includes(mine)))return
       const turn=g.pair[g.bans.length%2]
-      const status=g.disputed?'Marcador en revisión':g.myReport?'Esperando al rival':g.paused?'Partida pausada':g.map&&o.side&&!g.side?'Elección de lado':g.map?'Mapa elegido · '+g.map:turn===mine?'Te toca vetar':'Veta '+o.teams[turn].name
+      const status=g.pauseRequest!=null?'Pausa solicitada':g.presence?.includes(false)?gameState(g):g.disputed?'Marcador en revisión':g.myReport?'Esperando al rival':g.paused?'Partida pausada':g.map&&o.side&&!g.side?'Elección de lado':g.map?'Mapa elegido · '+g.map:turn===mine?'Te toca vetar':'Veta '+o.teams[turn].name
       add(status,g.pair.map(x=>o.teams[x].name).join(' vs. '),'sala/'+o.id+'/'+i,g.pair.map(x=>namedTeam(o.teams[x])).join(' vs. '))
     })
     if(!admin&&mine>=0&&o.champ!==null)add(o.champ===mine?'¡Campeones!':'Copa finalizada','Ganador · '+o.teams[o.champ].name,'cuadro/'+o.id,'Ganador · '+namedTeam(o.teams[o.champ]))
@@ -653,7 +679,7 @@ function sidePanel(g){
   const clock=g.deadline?'<p>Turno restante · '+countdown(g.deadline)+'</p>':''
   if(!g.map)return ''
   if(g.side)return panel('Lados iniciales',row(team(g.pair[0]),tag(g.side))+row(team(g.pair[1]),tag(g.side==='CT'?'T':'CT')))
-  return panel('Elige lado · '+c.teams[g.pair[0]].name,clock+(admin||c.teams[g.pair[0]].mine?btn('CT','side','CT')+' '+btn('T','side','T'):'Esperando elección'),state.clubs.find(t=>t.id===c.teams[g.pair[0]].club))
+  return panel('Elige lado · '+c.teams[g.pair[0]].name,clock+(admin||c.teams[g.pair[0]].mine?btn('CT · Defender','side','CT','defend')+' '+btn('T · Atacar','side','T','attack'):'Esperando elección'),state.clubs.find(t=>t.id===c.teams[g.pair[0]].club))
 }
 
 function logoInput(required){

@@ -32,7 +32,12 @@ function view(c,user){
       if(side!==-1)g.myReport=g.reports[side]
       delete g.reports
     }
-    if(!admin&&!g.pair.some(i=>c.teams[i]?.mine))delete g.chat
+    const captain=g.pair.some(i=>c.teams[i]?.mine)
+    if(user)g.slot=g.pair.flatMap(i=>c.teams[i]?.ids||Array(5).fill(null)).indexOf(user)
+    if(!admin&&!captain){
+      delete g.chat
+      if(!(g.slot>=0))delete g.address
+    }
   })
   c.tickets=c.tickets.map((t,id)=>({...t,id})).filter(t=>admin||t.owner===user)
   c.tickets.forEach(t=>delete t.owner)
@@ -197,7 +202,7 @@ export function app(path){
         const row=db.prepare('SELECT data FROM cups WHERE id=?').get(+p.id)
         check(row,'Torneo inexistente')
         const c=JSON.parse(row.data)
-        check(['chat','report'].includes(p.action)||p.version===c.version,'La copa cambió. Revisá el estado y volvé a intentar.')
+        check(['chat','report','present','requestPause'].includes(p.action)||p.version===c.version,'La copa cambió. Revisá el estado y volvé a intentar.')
         const entry=['join','wait'].includes(p.action)?community.roster(user,c,p):null
         apply(c,p,user)
         if(entry)Object.assign((p.action==='join'?c.teams:c.queue).at(-1),entry)
